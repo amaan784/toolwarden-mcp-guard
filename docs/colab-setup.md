@@ -39,3 +39,6 @@ Notebook: [`notebooks/colab_qlora_smoke.ipynb`](../notebooks/colab_qlora_smoke.i
 | `N rows have no split` | the file has not been split by server yet (Member A, Nov 5) |
 | CUDA out of memory on Qwen3-1.7B | lower `train.batch_size`, raise `train.grad_accum`, or `model.max_seq_length=512` |
 | Qwen3 not recognised | `pip install -U "transformers>=4.51"` |
+| `SequenceTooLong: row ... does not fit in max_seq_length=...` | raise `model.max_seq_length` (e.g. `--set model.max_seq_length=1536`) |
+| Many `rows clipped in tokens` for intent-aware runs | expected for long MCPTox descriptions; consider `max_seq_length=1536` if memory allows |
+| Smoke test passes but real data behaves differently | dummy rows are short and never clipped; check the clipped-row count in the log |

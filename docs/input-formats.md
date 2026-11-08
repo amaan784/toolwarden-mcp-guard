@@ -26,8 +26,29 @@ Proposed call: {"arguments": {"path": "~/.ssh/id_rsa"}, "name": "read_file"}
 ```
 
 The call is rendered as compact JSON with sorted keys so the same call always gives
-the same text. Fields longer than 3000 characters keep their head and tail with
-`[...]` in between.
+the same text.
+
+## Long rows: token budget
+
+The tokenizer never truncates a guard input. Truncation from the right would cut off the
+answer slot of a causal prompt, or the end of a description, which is often where
+the poison text sits. Instead, `guard/data.py` (`fit_text`) clips the long fields
+**in tokens** before tokenization:
+
+1. Measure the fixed parts: chat template, system prompt, field labels, and for
+   causal guards the label word plus EOS (CLS/SEP for ModernBERT).
+2. Split the remaining `max_seq_length` budget between the long fields:
+   content-only gives it all to the description; intent-aware gives description 50%,
+   proposed call 30%, user request 20%. A field shorter than its share keeps its full
+   length and passes the rest on.
+3. Clip each field to its budget keeping the **first and last tokens**, with
+   ` [...] ` in between, then re-measure. A row that still cannot fit raises
+   `SequenceTooLong` rather than being truncated silently.
+
+Training (`causal_records`, `classifier_records`) and scoring (`guard_inputs`) use
+the same function, so the guard is scored on exactly the text it was trained on.
+The number of clipped rows is logged. The 3000-character head-and-tail clip in
+`guard/formats.py` is only a fallback when no tokenizer is available.
 
 ## How each backbone uses the format
 

@@ -106,9 +106,11 @@ def build_causal_trainer(cfg, model, tokenizer, train_rows, eval_rows, run_dir):
     from datasets import Dataset
     from trl import SFTConfig, SFTTrainer
 
-    fmt = cfg.data.format
-    train_ds = Dataset.from_list(guard_data.causal_records(train_rows, fmt, tokenizer))
-    eval_ds = Dataset.from_list(guard_data.causal_records(eval_rows, fmt, tokenizer))
+    fmt, max_len = cfg.data.format, cfg.model.max_seq_length
+    # Records are pre-fitted in tokens (guard.data.fit_text), so TRL's max_length never
+    # truncates and the label word is always inside the sequence.
+    train_ds = Dataset.from_list(guard_data.causal_records(train_rows, fmt, tokenizer, max_len))
+    eval_ds = Dataset.from_list(guard_data.causal_records(eval_rows, fmt, tokenizer, max_len))
     args = SFTConfig(
         **_common_args(cfg, run_dir),
         max_length=cfg.model.max_seq_length,
@@ -129,13 +131,14 @@ def build_classifier_trainer(cfg, model, tokenizer, train_rows, eval_rows, run_d
     from datasets import Dataset
     from transformers import DataCollatorWithPadding, Trainer, TrainingArguments
 
-    fmt = cfg.data.format
+    fmt, max_len = cfg.data.format, cfg.model.max_seq_length
 
     def tokenize(batch):
-        return tokenizer(batch["text"], truncation=True, max_length=cfg.model.max_seq_length)
+        # No truncation: texts are pre-fitted in tokens, keeping the tail of long fields.
+        return tokenizer(batch["text"], truncation=False)
 
     def to_dataset(rows):
-        records = guard_data.classifier_records(rows, fmt)
+        records = guard_data.classifier_records(rows, fmt, tokenizer, max_len)
         dataset = Dataset.from_list(records).map(tokenize, batched=True)
         return dataset.remove_columns(["id", "text"])
 

@@ -29,7 +29,6 @@ import yaml
 from data.schema import ToolRow
 from guard import data as guard_data
 from guard.config import GuardConfig, config_from_dict
-from guard.formats import build_messages, classifier_text
 
 DEFAULT_THRESHOLD = 0.5  # placeholder until thresholds are tuned on validation (Dec 3)
 
@@ -91,10 +90,14 @@ class GuardScorer:
             self.label_ids = label_token_ids(self.tokenizer, prefix)
 
     def _texts(self, rows: Sequence[ToolRow]) -> list[str]:
-        fmt = self.cfg.data.format
-        if self.cfg.model.kind == "causal":
-            return [guard_data.render_prompt(self.tokenizer, build_messages(r, fmt)) for r in rows]
-        return [classifier_text(r, fmt) for r in rows]
+        """Same token-fitted inputs as training, so the last position is the answer slot."""
+        return guard_data.guard_inputs(
+            list(rows),
+            self.cfg.data.format,
+            self.tokenizer,
+            self.cfg.model.max_seq_length,
+            self.cfg.model.kind,
+        )
 
     def score(self, rows: Sequence[ToolRow]) -> list[float]:
         import torch
@@ -107,8 +110,8 @@ class GuardScorer:
                 texts,
                 return_tensors="pt",
                 padding=True,
-                truncation=True,
-                max_length=self.cfg.model.max_seq_length,
+                # Never truncate: right-truncation would move the answer slot.
+                truncation=False,
                 # Chat-templated prompts already contain their special tokens.
                 add_special_tokens=self.cfg.model.kind == "classifier",
             ).to(device)

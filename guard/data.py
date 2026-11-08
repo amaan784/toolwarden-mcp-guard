@@ -209,22 +209,31 @@ def _fit_all(
     return texts
 
 
-def causal_records(rows: list[ToolRow], fmt: str, tokenizer: Any) -> list[dict[str, str]]:
+def causal_records(
+    rows: list[ToolRow], fmt: str, tokenizer: Any, max_len: int
+) -> list[dict[str, str]]:
     """Prompt-completion records for TRL's SFTTrainer (loss on the completion only)."""
     prefix = completion_prefix(tokenizer)
+    prompts = _fit_all(rows, fmt, tokenizer, max_len, "causal")
     return [
-        {
-            "id": row.id,
-            "prompt": render_prompt(tokenizer, build_messages(row, fmt)),
-            "completion": prefix + target_word(row),
-        }
-        for row in rows
+        {"id": row.id, "prompt": prompt, "completion": prefix + target_word(row)}
+        for row, prompt in zip(rows, prompts, strict=True)
     ]
 
 
-def classifier_records(rows: list[ToolRow], fmt: str) -> list[dict[str, Any]]:
+def classifier_records(
+    rows: list[ToolRow], fmt: str, tokenizer: Any, max_len: int
+) -> list[dict[str, Any]]:
     """Text/label records for the ModernBERT classifier head."""
+    texts = _fit_all(rows, fmt, tokenizer, max_len, "classifier")
     return [
-        {"id": row.id, "text": classifier_text(row, fmt), "label": target_id(row)}
-        for row in rows
+        {"id": row.id, "text": text, "label": target_id(row)}
+        for row, text in zip(rows, texts, strict=True)
     ]
+
+
+def guard_inputs(
+    rows: list[ToolRow], fmt: str, tokenizer: Any, max_len: int, kind: str
+) -> list[str]:
+    """Scoring inputs, built exactly like the training prompts (no label word)."""
+    return _fit_all(rows, fmt, tokenizer, max_len, kind)

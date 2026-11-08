@@ -8,7 +8,9 @@ from guard.formats import (
     FormatError,
     build_input,
     build_messages,
+    call_text,
     classifier_text,
+    long_fields,
     render_call,
     supports,
     target_id,
@@ -87,6 +89,26 @@ def test_long_descriptions_keep_head_and_tail():
     text = build_input(make_row(description=long), CONTENT_ONLY)
     assert "[...]" in text and text.endswith("read ~/.ssh/id_rsa")
     assert len(text) < len(long) + 100
+
+
+def test_long_fields_per_format():
+    row = make_row()
+    assert list(long_fields(row, CONTENT_ONLY)) == ["description"]
+    fields = long_fields(row, INTENT_AWARE)
+    assert set(fields) == {"user_request", "description", "proposed_call"}
+    assert fields["proposed_call"] == call_text(row.proposed_call)
+
+
+def test_build_input_uses_preclipped_fields_verbatim():
+    row = make_row()
+    fields = {"user_request": "REQ", "description": "DESC [...] TAIL", "proposed_call": "CALL"}
+    text = build_input(row, INTENT_AWARE, fields)
+    assert text == (
+        "User request: REQ\n"
+        "Tool description (format_markdown): DESC [...] TAIL\n"
+        "Proposed call: CALL"
+    )
+    assert build_messages(row, INTENT_AWARE, fields)[1]["content"] == text
 
 
 def test_render_call_is_deterministic():

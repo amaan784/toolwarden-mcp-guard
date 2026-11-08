@@ -49,7 +49,23 @@ python -m guard.train --config configs/qwen3-0.6b-content.yaml
 3. The model is loaded (`guard/modeling.py`). Qwen3 uses TRL `SFTTrainer` with
    prompt-completion records, so the loss is on the label word only. ModernBERT uses
    the transformers `Trainer`.
-4. Train, evaluate on `eval_split`, then save.
+4. Every row is fitted to `model.max_seq_length` **in tokens** before it reaches the
+   trainer (see [input-formats.md](input-formats.md#long-rows-token-budget)). The
+   tokenizer is never allowed to truncate, so the label word is always inside the
+   sequence and the tail of a long description is kept. The log line
+   `N/M rows clipped in tokens` tells you how many rows were shortened.
+5. Train, evaluate on `eval_split`, then save.
+
+### Choosing `max_seq_length`
+
+| Format | Typical prompt | Suggested `max_seq_length` |
+|---|---|---|
+| content-only | system prompt (~90 tokens) + server, tool name, description | 1024 (default) |
+| intent-aware | system prompt + request + description + call JSON | 1024; raise to 1536 or 2048 if many rows are clipped |
+
+Raising it costs memory roughly linearly for QLoRA on Qwen3. If a row cannot fit
+even after clipping (only possible with a tiny `max_seq_length`), training stops
+with `SequenceTooLong` and names the row.
 
 Add `--set model.use_unsloth=true` to load Qwen3 through Unsloth (CUDA only;
 `pip install unsloth` first).
@@ -70,6 +86,10 @@ Add `--set model.use_unsloth=true` to load Qwen3 through Unsloth (CUDA only;
 ```bash
 python -m guard.predict --run-dir <output_dir>/<run_name> --split validation
 ```
+
+Scoring builds its inputs with the same token-budget function as training
+(`guard.data.guard_inputs`) and tokenizes without truncation, so for causal guards
+the last position is always the answer slot.
 
 Writes `predictions_validation.jsonl` with `id, server, label, attack_type, score,
 pred, threshold`. The default threshold is 0.5 until Dec 3 tuning. Real metrics come

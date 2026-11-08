@@ -15,10 +15,6 @@ from guard.dummy_data import main as dummy_main
 from guard.dummy_data import make_dummy_rows
 
 
-class PlainTokenizer:
-    chat_template = None
-
-
 def test_dummy_rows_use_server_level_splits():
     rows = make_dummy_rows(n_servers=12, per_server=6)
     servers_by_split = {}
@@ -56,15 +52,31 @@ def test_select_skips_rows_without_intent_for_intent_format():
     assert rows[0].id not in {r.id for r in select(rows, "train", "intent-aware")}
 
 
-def test_causal_records_end_prompt_before_label_word():
+def test_causal_records_end_prompt_before_label_word(char_tokenizer):
     rows = make_dummy_rows(n_servers=3, per_server=2)
-    records = causal_records(rows, "intent-aware", PlainTokenizer())
+    records = causal_records(rows, "intent-aware", char_tokenizer, max_len=4096)
     assert records[0]["prompt"].endswith("Answer:")
     assert {r["completion"] for r in records} == {" benign", " malicious"}
 
 
-def test_classifier_records_carry_ids_and_labels():
+def test_records_never_exceed_max_len(char_tokenizer):
+    # 3000-char descriptions: far longer than either budget, so every row is clipped.
+    rows = [
+        replace(r, description="x" * 2950 + " TAIL-MARK")
+        for r in make_dummy_rows(n_servers=3, per_server=4)
+    ]
+    for record in causal_records(rows, "content-only", char_tokenizer, 1024):
+        total = len(record["prompt"]) + len(record["completion"]) + 1  # + EOS
+        assert total <= 1024
+        assert record["prompt"].endswith("Answer:")
+        assert "TAIL-MARK" in record["prompt"]
+    for record in classifier_records(rows, "intent-aware", char_tokenizer, 400):
+        assert len(record["text"]) + 2 <= 400  # + CLS/SEP
+        assert "TAIL-MARK" in record["text"]
+
+
+def test_classifier_records_carry_ids_and_labels(char_tokenizer):
     rows = make_dummy_rows(n_servers=3, per_server=2)
-    records = classifier_records(rows, "content-only")
+    records = classifier_records(rows, "content-only", char_tokenizer, max_len=4096)
     assert [r["label"] for r in records] == [0, 1] * 3
     assert records[0]["text"].startswith("Server: dummy-server-00")
