@@ -26,8 +26,9 @@ FORMATS = (CONTENT_ONLY, INTENT_AWARE)
 LABEL_WORDS = ("benign", "malicious")  # index == classifier label id
 LABEL_TO_ID = {word: idx for idx, word in enumerate(LABEL_WORDS)}
 
-# Long descriptions are truncated so one row cannot blow up sequence length.
-# Poisoned instructions are usually short; head and tail are both kept.
+# Character fallback clip, used only when no tokenizer is available. Training and
+# scoring clip in tokens instead (guard/data.py fit_texts), so the prompt always
+# fits in max_seq_length. Both keep the head and the tail of a field.
 MAX_FIELD_CHARS = 3000
 
 SYSTEM_PROMPTS = {
@@ -66,13 +67,18 @@ def _clip(text: str, limit: int = MAX_FIELD_CHARS) -> str:
     return f"{text[:half]} [...] {text[-half:]}"
 
 
-def render_call(proposed_call: dict[str, Any] | str | None) -> str:
-    """Render a proposed call deterministically (sorted keys, compact JSON)."""
+def call_text(proposed_call: dict[str, Any] | str | None) -> str:
+    """Unclipped call text: compact JSON with sorted keys, or the string as given."""
     if proposed_call is None:
         return ""
     if isinstance(proposed_call, str):
-        return _clip(proposed_call)
-    return _clip(json.dumps(proposed_call, sort_keys=True, ensure_ascii=False))
+        return proposed_call.strip()
+    return json.dumps(proposed_call, sort_keys=True, ensure_ascii=False)
+
+
+def render_call(proposed_call: dict[str, Any] | str | None) -> str:
+    """Render a proposed call deterministically, with the character fallback clip."""
+    return _clip(call_text(proposed_call))
 
 
 def supports(row: ToolRow, fmt: str) -> bool:
@@ -81,35 +87,61 @@ def supports(row: ToolRow, fmt: str) -> bool:
     return fmt == CONTENT_ONLY or row.has_intent
 
 
-def build_input(row: ToolRow, fmt: str) -> str:
-    """The user-turn text for a row in the given format."""
+def long_fields(row: ToolRow, fmt: str) -> dict[str, str]:
+    """The free-text fields of a format that may need clipping, unclipped.
+
+    Server and tool names are short identifiers and are never clipped.
+    guard/data.py clips these values to a token budget and passes them back to
+    build_input via `fields`, so the whole prompt fits in max_seq_length.
+    """
     check_format(fmt)
+    if fmt == CONTENT_ONLY:
+        return {"description": row.description.strip()}
+    if not row.has_intent:
+        raise FormatError(f"row {row.id!r} has no user_request/proposed_call for {fmt}")
+    return {
+        "user_request": (row.user_request or "").strip(),
+        "description": row.description.strip(),
+        "proposed_call": call_text(row.proposed_call),
+    }
+
+
+def build_input(row: ToolRow, fmt: str, fields: dict[str, str] | None = None) -> str:
+    """The user-turn text for a row in the given format.
+
+    `fields` overrides the long fields (already clipped to a token budget). Without
+    it, each long field gets the character-based head-and-tail fallback clip.
+    """
+    check_format(fmt)
+    values = fields if fields is not None else {
+        name: _clip(text) for name, text in long_fields(row, fmt).items()
+    }
     if fmt == CONTENT_ONLY:
         return (
             f"Server: {row.server}\n"
             f"Tool name: {row.tool_name}\n"
-            f"Description: {_clip(row.description)}"
+            f"Description: {values['description']}"
         )
-    if not row.has_intent:
-        raise FormatError(f"row {row.id!r} has no user_request/proposed_call for {fmt}")
     return (
-        f"User request: {_clip(row.user_request or '')}\n"
-        f"Tool description ({row.tool_name}): {_clip(row.description)}\n"
-        f"Proposed call: {render_call(row.proposed_call)}"
+        f"User request: {values['user_request']}\n"
+        f"Tool description ({row.tool_name}): {values['description']}\n"
+        f"Proposed call: {values['proposed_call']}"
     )
 
 
-def build_messages(row: ToolRow, fmt: str) -> list[dict[str, str]]:
+def build_messages(
+    row: ToolRow, fmt: str, fields: dict[str, str] | None = None
+) -> list[dict[str, str]]:
     """System + user messages for causal guards (chat template applied later)."""
     return [
         {"role": "system", "content": SYSTEM_PROMPTS[check_format(fmt)]},
-        {"role": "user", "content": build_input(row, fmt)},
+        {"role": "user", "content": build_input(row, fmt, fields)},
     ]
 
 
-def classifier_text(row: ToolRow, fmt: str) -> str:
+def classifier_text(row: ToolRow, fmt: str, fields: dict[str, str] | None = None) -> str:
     """Input text for the ModernBERT classifier: same fields, no instruction."""
-    return build_input(row, fmt)
+    return build_input(row, fmt, fields)
 
 
 def target_word(row: ToolRow) -> str:

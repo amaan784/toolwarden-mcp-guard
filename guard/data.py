@@ -16,7 +16,15 @@ from pathlib import Path
 from typing import Any
 
 from data.schema import ToolRow, load_jsonl
-from guard.formats import build_messages, classifier_text, supports, target_id, target_word
+from guard.formats import (
+    LABEL_WORDS,
+    build_messages,
+    classifier_text,
+    long_fields,
+    supports,
+    target_id,
+    target_word,
+)
 
 log = logging.getLogger(__name__)
 
@@ -85,6 +93,120 @@ def render_prompt(tokenizer: Any, messages: list[dict[str, str]]) -> str:
 def completion_prefix(tokenizer: Any) -> str:
     """Plain-text prompts end in 'Answer:', so the label word needs a leading space."""
     return "" if getattr(tokenizer, "chat_template", None) else " "
+
+
+# --- Token budget -----------------------------------------------------------------
+# The tokenizer must never truncate a guard input: right-truncation cuts the answer
+# slot (causal) or the tail of a description, where poison text often sits. Instead
+# the long fields are clipped in tokens, keeping head and tail, until the whole
+# sequence (prompt + label word + EOS, or CLS/SEP + text) fits in max_seq_length.
+
+CLIP_MARKER = " [...] "
+# Share of the free token budget per long field; unused share flows to the others.
+FIELD_SHARES = {"description": 0.5, "proposed_call": 0.3, "user_request": 0.2}
+SAFETY_TOKENS = 8  # absorbs tokens that merge differently at clip boundaries
+MIN_FIELD_BUDGET = 16
+FIT_ATTEMPTS = 4
+
+
+class SequenceTooLong(ValueError):
+    """A row cannot be made to fit in max_seq_length even after clipping."""
+
+
+def n_tokens(tokenizer: Any, text: str, special: bool = False) -> int:
+    return len(tokenizer(text, add_special_tokens=special)["input_ids"])
+
+
+def clip_tokens(tokenizer: Any, text: str, budget: int) -> str:
+    """Keep the first and last tokens of `text` so it is at most ~`budget` tokens."""
+    ids = tokenizer(text, add_special_tokens=False)["input_ids"]
+    if len(ids) <= budget:
+        return text
+    keep = max(2, budget - n_tokens(tokenizer, CLIP_MARKER))
+    head, tail = keep - keep // 2, keep // 2
+    head_text = tokenizer.decode(ids[:head]).rstrip()
+    tail_text = tokenizer.decode(ids[len(ids) - tail :]).lstrip()
+    return f"{head_text}{CLIP_MARKER}{tail_text}"
+
+
+def allocate(lengths: dict[str, int], available: int) -> dict[str, int]:
+    """Water-fill `available` tokens over fields by FIELD_SHARES.
+
+    Fields shorter than their share keep their full length and hand the rest to the
+    fields that still need more.
+    """
+    budgets: dict[str, int] = {}
+    pending = dict(lengths)
+    pool = available
+    while pending:
+        total_share = sum(FIELD_SHARES[name] for name in pending)
+        fair = {name: pool * FIELD_SHARES[name] / total_share for name in pending}
+        fits = {name: n for name, n in pending.items() if n <= fair[name]}
+        if not fits:
+            budgets.update({name: int(share) for name, share in fair.items()})
+            break
+        for name, n in fits.items():
+            budgets[name] = n
+            pool -= n
+            del pending[name]
+    return budgets
+
+
+def _render(row: ToolRow, fmt: str, tokenizer: Any, kind: str, fields: dict[str, str]) -> str:
+    if kind == "causal":
+        return render_prompt(tokenizer, build_messages(row, fmt, fields))
+    return classifier_text(row, fmt, fields)
+
+
+def _sequence_length(tokenizer: Any, kind: str, text: str) -> int:
+    if kind == "causal":
+        prefix = completion_prefix(tokenizer)
+        answer = max(n_tokens(tokenizer, prefix + word) for word in LABEL_WORDS)
+        return n_tokens(tokenizer, text) + answer + 1  # + EOS appended by the trainer
+    return n_tokens(tokenizer, text, special=True)  # CLS/SEP for ModernBERT
+
+
+def fit_text(
+    row: ToolRow, fmt: str, tokenizer: Any, max_len: int, kind: str
+) -> tuple[str, bool]:
+    """Guard input text that fits in `max_len` tokens, and whether it was clipped."""
+    raw = long_fields(row, fmt)
+    text = _render(row, fmt, tokenizer, kind, raw)
+    if _sequence_length(tokenizer, kind, text) <= max_len:
+        return text, False
+
+    empty = _render(row, fmt, tokenizer, kind, {name: "" for name in raw})
+    available = max_len - _sequence_length(tokenizer, kind, empty) - SAFETY_TOKENS
+    lengths = {name: n_tokens(tokenizer, value) for name, value in raw.items()}
+    for _ in range(FIT_ATTEMPTS):
+        if available < MIN_FIELD_BUDGET * len(raw):
+            break
+        budgets = allocate(lengths, available)
+        fields = {name: clip_tokens(tokenizer, raw[name], budgets[name]) for name in raw}
+        text = _render(row, fmt, tokenizer, kind, fields)
+        total = _sequence_length(tokenizer, kind, text)
+        if total <= max_len:
+            return text, True
+        available -= total - max_len + SAFETY_TOKENS
+    raise SequenceTooLong(
+        f"row {row.id!r} does not fit in max_seq_length={max_len} for {fmt}; "
+        "raise model.max_seq_length"
+    )
+
+
+def _fit_all(
+    rows: list[ToolRow], fmt: str, tokenizer: Any, max_len: int, kind: str
+) -> list[str]:
+    texts, clipped = [], 0
+    for row in rows:
+        text, was_clipped = fit_text(row, fmt, tokenizer, max_len, kind)
+        texts.append(text)
+        clipped += was_clipped
+    if clipped:
+        log.info(
+            "%d/%d rows clipped in tokens to fit max_seq_length=%d", clipped, len(rows), max_len
+        )
+    return texts
 
 
 def causal_records(rows: list[ToolRow], fmt: str, tokenizer: Any) -> list[dict[str, str]]:
