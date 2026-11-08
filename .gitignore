@@ -179,3 +179,11 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+
+# ToolWarden: no raw MCPTox data, generated data or checkpoints in the repo
+data/raw/
+data/processed/
+data/dummy/
+outputs/
+checkpoints/
+wandb/
