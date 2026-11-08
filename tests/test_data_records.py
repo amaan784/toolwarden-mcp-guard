@@ -5,7 +5,9 @@ import pytest
 from data.schema import load_jsonl
 from guard.data import (
     MissingPrerequisite,
+    SplitLeak,
     causal_records,
+    check_server_disjoint,
     classifier_records,
     load_rows,
     select,
@@ -42,6 +44,20 @@ def test_select_refuses_unsplit_rows():
     rows[0] = replace(rows[0], split=None)
     with pytest.raises(ValueError, match="no split"):
         select(rows, "train", "content-only")
+
+
+def test_server_in_two_splits_is_rejected():
+    rows = make_dummy_rows(n_servers=3, per_server=2)
+    test_server = next(r.server for r in rows if r.split == "test")
+    rows[0] = replace(rows[0], server=test_server)  # a train row on the test server
+    with pytest.raises(SplitLeak, match="1 servers appear in more than one split"):
+        check_server_disjoint(rows)
+    with pytest.raises(SplitLeak, match=test_server):
+        select(rows, "train", "content-only")
+
+
+def test_server_disjoint_dummy_rows_pass():
+    check_server_disjoint(make_dummy_rows(n_servers=6, per_server=3))
 
 
 def test_select_skips_rows_without_intent_for_intent_format():

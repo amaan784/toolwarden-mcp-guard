@@ -22,7 +22,7 @@ from guard.formats import LABEL_WORDS
 log = logging.getLogger(__name__)
 
 ADAPTER_DIR = "adapter"  # LoRA weights inside a run directory
-MODEL_DIR = "model"  # full weights (classifier without LoRA)
+MODEL_DIR = "model"  # full weights (any run with LoRA disabled)
 
 
 def resolve_dtype(precision: str) -> Any:
@@ -190,12 +190,36 @@ def load_trained(run_dir: str | Path, cfg: GuardConfig) -> tuple[Any, Any]:
             model = AutoModelForSequenceClassification.from_pretrained(
                 run_dir / MODEL_DIR, **kwargs
             )
-    else:
+    elif cfg.lora.enabled:
         base = AutoModelForCausalLM.from_pretrained(cfg.model.name, **kwargs)
-        model = base
-        if cfg.lora.enabled:
-            model = PeftModel.from_pretrained(base, run_dir / ADAPTER_DIR)
+        model = PeftModel.from_pretrained(base, run_dir / ADAPTER_DIR)
+    else:
+        # Full causal fine-tune: the trained weights are in model/, not on the Hub.
+        model = AutoModelForCausalLM.from_pretrained(run_dir / MODEL_DIR, **kwargs)
     model.config.pad_token_id = tokenizer.pad_token_id
+    model = place_on_device(model)
     model.eval()
-    log.info("loaded %s from %s", cfg.model.name, run_dir)
+    log.info("loaded %s from %s on %s", cfg.model.name, run_dir, model_device(model))
     return model, tokenizer
+
+
+def model_device(model: Any) -> Any:
+    return next(model.parameters()).device
+
+
+def place_on_device(model: Any) -> Any:
+    """Move a model to the GPU unless loading already placed it there.
+
+    4-bit models are put on GPU 0 by device_map at load time and must not be moved
+    with .to(). Everything else (ModernBERT, fp16/bf16 Qwen) loads on the CPU, so
+    benchmarking and scoring would otherwise time CPU work against a GPU baseline.
+    """
+    import torch
+
+    if not torch.cuda.is_available():
+        return model
+    if getattr(model, "hf_device_map", None) or getattr(model, "is_loaded_in_4bit", False):
+        return model
+    if model_device(model).type == "cuda":
+        return model
+    return model.to("cuda")

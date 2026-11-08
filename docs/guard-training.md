@@ -27,8 +27,18 @@ train:  {epochs, max_steps, learning_rate, batch_size, eval_batch_size, grad_acc
 data:   {path, format: content-only|intent-aware, train_split, eval_split, max_eval_rows}
 ```
 
-Validation rejects unknown keys, 4-bit or Unsloth on ModernBERT, and any config
-whose `train_split` or `eval_split` is `test`.
+Validation rejects unknown keys, 4-bit or Unsloth on ModernBERT, 4-bit loading with
+LoRA disabled (the 4-bit base weights are frozen, so nothing would train), and any
+config whose `train_split` or `eval_split` is `test`.
+
+### Data checks before training
+
+| Check | Error | Fix |
+|---|---|---|
+| file exists | `MissingPrerequisite` naming Member A's file | wait for the parser or use the smoke config |
+| every row has a `split` | `N rows have no split` | Member A's server-level split (Nov 5) |
+| every server is in exactly one split | `SplitLeak: N servers appear in more than one split` | Member A regenerates the split; the guard never reassigns rows |
+| rows fit `max_seq_length` after clipping | `SequenceTooLong` | raise `model.max_seq_length` |
 
 Override anything from the command line with dotted keys:
 
@@ -77,7 +87,8 @@ Add `--set model.use_unsloth=true` to load Qwen3 through Unsloth (CUDA only;
   run_config.yaml        resolved config (used again by guard.predict)
   run_info.json          seed, git commit, start time, rows/servers/labels per split
   train_metrics.json     final train and eval loss (+ accuracy for ModernBERT)
-  adapter/               LoRA adapter + tokenizer   (model/ for full fine-tunes)
+  adapter/               LoRA adapter + tokenizer   (model/ for full fine-tunes,
+                         causal or classifier; guard.predict reloads from there)
   trainer/               intermediate checkpoints (save_total_limit kept)
 ```
 
@@ -107,6 +118,13 @@ python -m guard.benchmark --seq-len 512 --batch-size 4 --configs \
 Runs a few optimizer steps per backbone on a synthetic batch and reports peak GPU
 memory, step time, tokens/s and trainable parameters. This measures training cost
 only. Inference latency on the T4 belongs to Member C.
+
+Every model is placed on the GPU before timing (`guard.modeling.place_on_device`).
+4-bit Qwen is already there via `device_map`; ModernBERT loads on the CPU and is
+moved. The benchmark refuses to time a model that is not on CUDA and records the
+`device` in its output. `--steps` must be at least 1 (step 0 is an untimed warm-up).
+`GuardScorer` uses the same placement, so the proxy and latency runs score every
+backbone on the GPU.
 
 ## Tests
 

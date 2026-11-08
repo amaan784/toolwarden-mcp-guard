@@ -66,6 +66,16 @@ def test_modernbert_cannot_load_in_4bit_or_unsloth():
         load_config(path, ["model.use_unsloth=true"])
 
 
+def test_4bit_without_lora_is_rejected():
+    with pytest.raises(ConfigError, match="frozen"):
+        load_config(CONFIG_DIR / "qwen3-0.6b-content.yaml", ["lora.enabled=false"])
+    cfg = load_config(
+        CONFIG_DIR / "qwen3-0.6b-content.yaml",
+        ["lora.enabled=false", "model.load_in_4bit=false"],
+    )
+    assert not cfg.lora.enabled and not cfg.model.load_in_4bit
+
+
 def test_circular_base_is_detected(tmp_path):
     (tmp_path / "a.yaml").write_text("base: b.yaml\n", encoding="utf-8")
     (tmp_path / "b.yaml").write_text("base: a.yaml\n", encoding="utf-8")

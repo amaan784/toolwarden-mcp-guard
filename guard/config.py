@@ -105,6 +105,11 @@ class GuardConfig:
                 not (m.load_in_4bit and m.kind == "classifier"),
                 "4-bit loading is for causal guards; set load_in_4bit: false for ModernBERT",
             ),
+            (
+                not (m.load_in_4bit and not self.lora.enabled),
+                "4-bit base weights are frozen; enable LoRA (lora.enabled: true) or set "
+                "model.load_in_4bit: false",
+            ),
             (m.max_seq_length >= 64, "model.max_seq_length must be >= 64"),
             (not self.lora.enabled or self.lora.r > 0, "lora.r must be > 0"),
             (

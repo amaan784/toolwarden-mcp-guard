@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from guard.config import GuardConfig, load_config, set_seed
-from guard.modeling import load_for_training
+from guard.modeling import load_for_training, model_device, place_on_device
 
 
 def parameter_counts(model: Any) -> dict[str, int]:
@@ -47,6 +47,8 @@ def synthetic_batch(cfg: GuardConfig, tokenizer: Any, batch_size: int, seq_len: 
 def benchmark_config(cfg: GuardConfig, batch_size: int, seq_len: int, steps: int) -> dict:
     import torch
 
+    if steps < 1:
+        raise ValueError("steps must be >= 1 (step 0 is an untimed warm-up)")
     if not torch.cuda.is_available():
         raise RuntimeError("the benchmark measures GPU memory; run it on Colab (L4/A100/T4)")
     set_seed(cfg.seed)
@@ -55,10 +57,16 @@ def benchmark_config(cfg: GuardConfig, batch_size: int, seq_len: int, steps: int
 
     load_start = time.perf_counter()
     model, tokenizer = load_for_training(cfg)
+    # ModernBERT (and any non-4-bit model) loads on the CPU; the Trainer would move
+    # it, but this loop does not, so place it explicitly before timing.
+    model = place_on_device(model)
     load_seconds = time.perf_counter() - load_start
     model.train()
-    device = next(model.parameters()).device
-    batch = {k: v.to(device) for k, v in synthetic_batch(cfg, tokenizer, batch_size, seq_len).items()}
+    device = model_device(model)
+    if device.type != "cuda":
+        raise RuntimeError(f"{cfg.model.name} is on {device}, not the GPU; refusing to time it")
+    raw_batch = synthetic_batch(cfg, tokenizer, batch_size, seq_len)
+    batch = {k: v.to(device) for k, v in raw_batch.items()}
     optimizer = torch.optim.AdamW(
         [p for p in model.parameters() if p.requires_grad], lr=cfg.train.learning_rate
     )
@@ -83,6 +91,7 @@ def benchmark_config(cfg: GuardConfig, batch_size: int, seq_len: int, steps: int
         "load_in_4bit": cfg.model.load_in_4bit,
         "lora": cfg.lora.enabled,
         "gpu": torch.cuda.get_device_name(0),
+        "device": str(device),
         "batch_size": batch_size,
         "seq_len": seq_len,
         "load_seconds": round(load_seconds, 2),
@@ -115,6 +124,8 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--steps", type=int, default=5)
     parser.add_argument("--out", default="outputs/benchmark.json")
     args = parser.parse_args(argv)
+    if args.steps < 1:
+        parser.error("--steps must be >= 1 (step 0 is an untimed warm-up)")
 
     results = []
     for path in args.configs:

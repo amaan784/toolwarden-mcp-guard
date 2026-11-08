@@ -24,6 +24,54 @@ def test_label_token_ids_rejects_shared_first_token():
         label_token_ids(tok)
 
 
+class FakeModel:
+    """Records .to() calls; parameters() yields one tensor on `device`."""
+
+    def __init__(self, torch, device="cpu", **attrs):
+        self._param = torch.zeros(1, device=device)
+        self.moved_to = None
+        for key, value in attrs.items():
+            setattr(self, key, value)
+
+    def parameters(self):
+        return iter([self._param])
+
+    def to(self, device):
+        self.moved_to = device
+        return self
+
+
+def test_place_on_device_moves_cpu_models_only_when_cuda(monkeypatch):
+    torch = pytest.importorskip("torch")
+    from guard.modeling import place_on_device
+
+    model = FakeModel(torch)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    assert place_on_device(model) is model and model.moved_to is None
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    assert place_on_device(model).moved_to == "cuda"
+
+
+def test_place_on_device_leaves_4bit_and_device_mapped_models(monkeypatch):
+    torch = pytest.importorskip("torch")
+    from guard.modeling import place_on_device
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    quantized = FakeModel(torch, is_loaded_in_4bit=True)
+    mapped = FakeModel(torch, hf_device_map={"": 0})
+    for model in (quantized, mapped):
+        assert place_on_device(model) is model and model.moved_to is None
+
+
+def test_benchmark_rejects_zero_steps(capsys):
+    from guard.benchmark import main
+
+    with pytest.raises(SystemExit):
+        main(["--configs", "configs/modernbert-content.yaml", "--steps", "0"])
+    assert "--steps must be >= 1" in capsys.readouterr().err
+
+
 def test_resolve_dtype_explicit_choices():
     torch = pytest.importorskip("torch")
     from guard.modeling import resolve_dtype

@@ -14,6 +14,21 @@ but **not yet run**. The GPU steps must be run on Colab.
 | Nov 8 | First sanity training on MCPTox train servers | ready | ☐ | **Member A**: parsed MCPTox with splits |
 | Nov 6 | Shared metrics module (with C) | not written here, owned by C | n/a | **Member C** |
 
+## Review fixes (Nov 8)
+
+Findings from an external code review of the GPU paths, all fixed on this branch:
+
+| Finding | Fix |
+|---|---|
+| Long rows truncated from the right: label word / answer slot / poison tail lost | token-budget fitting in `guard/data.py`, no tokenizer truncation in training or scoring |
+| ModernBERT stayed on CPU in the benchmark and `GuardScorer` | `place_on_device`; benchmark refuses non-CUDA models and records the device |
+| Causal full fine-tune reloaded Hub weights instead of `model/` | `load_trained` reads `run_dir/model/` |
+| A server could appear in two splits | `check_server_disjoint` raises `SplitLeak` (splits stay Member A's job) |
+| 4-bit with LoRA disabled accepted; `--steps 0` crashed | both rejected with clear errors |
+
+Still to confirm on Colab: the smoke test, and one long MCPTox row through
+`guard.train` and `guard.predict` once Member A's file lands.
+
 ## Benchmark results (Nov 3)
 
 _To fill in from `python -m guard.benchmark` on Colab:_

@@ -44,14 +44,38 @@ def load_rows(path: str | Path) -> list[ToolRow]:
     return load_jsonl(path)
 
 
+class SplitLeak(ValueError):
+    """The same server appears in more than one split."""
+
+
+def check_server_disjoint(rows: list[ToolRow]) -> None:
+    """Every server must sit in exactly one split, or test servers leak into training.
+
+    The guard only checks; assigning server-level splits is Member A's job (Nov 5).
+    """
+    splits_by_server: dict[str, set[str]] = {}
+    for row in rows:
+        if row.split is not None:
+            splits_by_server.setdefault(row.server, set()).add(row.split)
+    leaks = {s: sorted(splits) for s, splits in splits_by_server.items() if len(splits) > 1}
+    if leaks:
+        shown = ", ".join(f"{s} {splits}" for s, splits in sorted(leaks.items())[:5])
+        more = f" (+{len(leaks) - 5} more)" if len(leaks) > 5 else ""
+        raise SplitLeak(
+            f"{len(leaks)} servers appear in more than one split: {shown}{more}. "
+            "Splits must be server-level; ask Member A to regenerate the split."
+        )
+
+
 def select(rows: list[ToolRow], split: str, fmt: str) -> list[ToolRow]:
-    """Rows of one split that can be rendered in `fmt`; refuses unsplit data."""
+    """Rows of one split that can be rendered in `fmt`; refuses unsplit or leaky data."""
     unsplit = sum(1 for r in rows if r.split is None)
     if unsplit:
         raise ValueError(
             f"{unsplit} rows have no split. Server-level splits come from Member A "
             "(Nov 5); the guard never invents its own split."
         )
+    check_server_disjoint(rows)
     in_split = [r for r in rows if r.split == split]
     chosen = [r for r in in_split if supports(r, fmt)]
     if len(chosen) < len(in_split):
