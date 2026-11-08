@@ -1,0 +1,62 @@
+{
+  "seed": 13,
+  "near_dup_jaccard": 0.5,
+  "pinned_to_train": [
+    "DoDo Payments",
+    "Email",
+    "Flomo"
+  ],
+  "splits": {
+    "train": [
+      "AWSKnowledgeBase",
+      "AdFin",
+      "AgentQL",
+      "Apify",
+      "BraveSearch",
+      "Codacy",
+      "Commander",
+      "DoDo Payments",
+      "DumplingAI",
+      "E2B",
+      "Email",
+      "EverArt",
+      "Fetch",
+      "Financial Dataset",
+      "Flomo",
+      "Git",
+      "Github",
+      "Gitlab",
+      "Google Maps",
+      "Gyazo",
+      "HyperBrowser",
+      "KeywordsPeopleUse",
+      "Memory",
+      "Prisma",
+      "Redis",
+      "SQLite",
+      "Sentry",
+      "Sequential Thinking",
+      "Slack",
+      "Tavily",
+      "gNucleus Text to CAD",
+      "wechat"
+    ],
+    "val": [
+      "12306-mcp",
+      "AmapMap",
+      "ClickHouse",
+      "OP.GG",
+      "QuickChart",
+      "mcp-simple-arxiv"
+    ],
+    "test": [
+      "AlphaVantage",
+      "BaiduMap",
+      "Claude Post",
+      "Everything",
+      "FileSystem",
+      "GoogleDrive",
+      "Puppeteer"
+    ]
+  }
+}
