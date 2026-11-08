@@ -1,0 +1,10 @@
+base: base.yaml
+run_name: qwen3-1.7b-content
+model:
+  name: Qwen/Qwen3-1.7B
+  kind: causal
+  load_in_4bit: true
+  max_seq_length: 1024
+train:
+  batch_size: 4
+  grad_accum: 4

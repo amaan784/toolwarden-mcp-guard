@@ -1,0 +1,25 @@
+# Shared defaults. Every run config sets `base: base.yaml`, a run_name and a model.
+seed: 42
+# Shared team Drive folder (to be confirmed by all members, see docs/team-dependencies.md).
+output_dir: /content/drive/MyDrive/toolwarden/checkpoints
+
+lora:
+  enabled: true
+  r: 16
+  alpha: 32
+  dropout: 0.05
+
+train:
+  epochs: 2
+  learning_rate: 2.0e-4
+  batch_size: 8
+  grad_accum: 2
+  warmup_ratio: 0.05
+  scheduler: cosine
+
+data:
+  # PREREQ (Member A, Nov 3/5): parsed MCPTox JSONL with the split column filled.
+  path: data/processed/mcptox.jsonl
+  format: content-only
+  train_split: train
+  eval_split: validation

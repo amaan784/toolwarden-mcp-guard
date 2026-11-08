@@ -1,0 +1,14 @@
+base: base.yaml
+run_name: modernbert-content
+model:
+  name: answerdotai/ModernBERT-base
+  kind: classifier
+  load_in_4bit: false
+  max_seq_length: 1024
+lora:
+  enabled: false  # 149M params: full fine-tune with a classifier head
+train:
+  learning_rate: 3.0e-5
+  batch_size: 16
+  grad_accum: 1
+  weight_decay: 0.01
