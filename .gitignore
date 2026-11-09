@@ -180,7 +180,9 @@ cython_debug/
 .cursorignore
 .cursorindexingignore
 
-# ToolWarden: no raw MCPTox data, generated data or checkpoints in the repo
+# ToolWarden: no raw MCPTox data, generated data or checkpoints in the repo.
+# data/processed/ is where Member A's parsers write (it replaces main's
+# "data/processed" rule); data/splits/server_splits.json stays committed.
 data/raw/
 data/processed/
 data/dummy/
