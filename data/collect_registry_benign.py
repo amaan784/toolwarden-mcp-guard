@@ -152,6 +152,10 @@ def main():
             "split": split_of[t["server"]],
         })
 
+    for row in out_rows:
+        row["desc_chars"] = len(row["description"])
+        row["desc_words"] = len(row["description"].split())
+
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     with out.open("w") as f:
