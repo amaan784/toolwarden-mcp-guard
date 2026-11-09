@@ -113,6 +113,10 @@ def main():
     for i, row in enumerate(out):
         row["id"] = f"mcptox-p-{i:04d}"
 
+    for row in out:
+        row["desc_chars"] = len(row["description"])
+        row["desc_words"] = len(row["description"].split())
+
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w") as f:
