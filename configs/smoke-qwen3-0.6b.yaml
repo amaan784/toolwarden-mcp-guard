@@ -1,0 +1,10 @@
+# Oct 31 smoke test: QLoRA on Qwen3-0.6B with dummy data (python -m guard.dummy_data).
+base: qwen3-0.6b-content.yaml
+run_name: smoke-qwen3-0.6b
+data:
+  path: data/dummy/dummy.jsonl
+train:
+  max_steps: 30
+  logging_steps: 5
+  eval_steps: 15
+  save_steps: 15

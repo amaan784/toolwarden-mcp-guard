@@ -1,0 +1,4 @@
+base: modernbert-content.yaml
+run_name: modernbert-intent
+data:
+  format: intent-aware
