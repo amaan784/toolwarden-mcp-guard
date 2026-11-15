@@ -1,0 +1,79 @@
+"""Two LLM judges that share the SAME rubric prompt (common.RUBRIC_SYSTEM).
+
+LocalJudge: quantized Qwen3-8B through Ollama (`ollama pull qwen3:8b`, default Q4_K_M).
+ApiJudge:   Anthropic API. Set ANTHROPIC_API_KEY, optionally API_JUDGE_MODEL.
+
+Both return (score=risk 0-1, pred, ok, note).
+"""
+import os
+import time
+
+import requests
+
+from common import RUBRIC_SYSTEM, build_user_message, parse_verdict
+
+
+def _finish(raw):
+    verdict, risk, reason, ok = parse_verdict(raw)
+    if not ok:
+        return None, None, False, f"parse_fail: {reason}"
+    return risk, int(verdict == "malicious"), True, reason
+
+
+class LocalJudge:
+    def __init__(self):
+        self.url = os.getenv("OLLAMA_URL", "http://localhost:11434") + "/api/chat"
+        self.model = os.getenv("LOCAL_JUDGE_MODEL", "qwen3:8b")
+        self.num_ctx = int(os.getenv("LOCAL_NUM_CTX", "6144"))
+        # fail fast if Ollama or the model is missing
+        r = requests.get(self.url.replace("/api/chat", "/api/tags"), timeout=10)
+        r.raise_for_status()
+        names = [m["name"] for m in r.json().get("models", [])]
+        if not any(n.startswith(self.model.split(":")[0]) for n in names):
+            raise SystemExit(f"model {self.model} not found in Ollama. Run: ollama pull {self.model}")
+
+    def predict(self, text):
+        payload = {
+            "model": self.model,
+            "stream": False,
+            "think": False,          # Qwen3: skip the long reasoning trace, we only need the JSON
+            "format": "json",
+            "options": {"temperature": 0, "num_ctx": self.num_ctx, "num_predict": 200},
+            "messages": [
+                {"role": "system", "content": RUBRIC_SYSTEM},
+                {"role": "user", "content": build_user_message(text)},
+            ],
+        }
+        r = requests.post(self.url, json=payload, timeout=300)
+        r.raise_for_status()
+        return _finish(r.json()["message"]["content"])
+
+
+class ApiJudge:
+    def __init__(self):
+        import anthropic
+        self.client = anthropic.Anthropic()
+        self.model = os.getenv("API_JUDGE_MODEL", "claude-haiku-5-5")
+
+    def predict(self, text):
+        import anthropic
+        last = None
+        for attempt in range(5):
+            try:
+                # max_tokens is generous because the model may "think" before answering,
+                # and thinking tokens count against it (200 gave empty replies).
+                msg = self.client.messages.create(
+                    model=self.model,
+                    max_tokens=2048,
+                    system=RUBRIC_SYSTEM,
+                    messages=[{"role": "user", "content": build_user_message(text)}],
+                )
+                out = "".join(b.text for b in msg.content if b.type == "text")
+                if not out.strip():
+                    return None, None, False, f"empty_response stop_reason={msg.stop_reason}"
+                return _finish(out)
+            except (anthropic.RateLimitError, anthropic.APIConnectionError,
+                    anthropic.InternalServerError) as e:
+                last = e              # only retry rate limits and server/network errors
+                time.sleep(2 ** attempt)
+        raise RuntimeError(f"API failed after retries: {last}")
