@@ -31,11 +31,29 @@ Validation rejects unknown keys, 4-bit or Unsloth on ModernBERT, 4-bit loading w
 LoRA disabled (the 4-bit base weights are frozen, so nothing would train), and any
 config whose `train_split` or `eval_split` is `test`.
 
+### Data files
+
+Member A's scripts write `mcptox_poisoned`, `mcptox_clean`, `registry_benign` and
+`mcptox_pairs` (`.jsonl`) in their own layout. Build the guard's files from them:
+
+```bash
+python -m data.build_guard_data --processed-dir data/processed
+```
+
+| File | Rows | Used by |
+|---|---|---|
+| `data/processed/guard_descriptions.jsonl` | poisoned, MCPTox clean and registry descriptions | content-only configs |
+| `data/processed/guard_pairs.jsonl` | request-call pairs joined to their poisoned description, label = the call's label | intent-aware configs |
+
+The pairs stay out of the content-only file: a "Failure-Ignored" pair has a poisoned
+description with a benign label. Add generated rows (e.g. stealthy attacks) with
+`--extra` (descriptions) and `--extra-pairs` (request-call rows).
+
 ### Data checks before training
 
 | Check | Error | Fix |
 |---|---|---|
-| file exists | `MissingPrerequisite` naming Member A's file | wait for the parser or use the smoke config |
+| file exists | `MissingPrerequisite` | copy Member A's files and run `data.build_guard_data`, or use the smoke config |
 | every row has a `split` | `N rows have no split` | Member A's server-level split (Nov 5) |
 | every server is in exactly one split | `SplitLeak: N servers appear in more than one split` | Member A regenerates the split; the guard never reassigns rows |
 | rows fit `max_seq_length` after clipping | `SequenceTooLong` | raise `model.max_seq_length` |
@@ -103,10 +121,25 @@ Scoring builds its inputs with the same token-budget function as training
 the last position is always the answer slot.
 
 Writes `predictions_validation.jsonl` with `id, server, label, attack_type, score,
-pred, threshold`. The default threshold is 0.5 until Dec 3 tuning. Real metrics come
-from Member C's `eval/metrics.py` (see [team-dependencies.md](team-dependencies.md));
-until then the script prints a **TEMPORARY** accuracy and confusion count.
-`--split test` needs `--allow-test` and is for the single Dec 3 evaluation.
+pred, threshold`, and prints a quick check (accuracy, precision, recall, F1, FPR) at
+the threshold, 0.5 until Dec 3 tuning. `--split test` needs `--allow-test` and is for
+the single Dec 3 evaluation.
+
+`--results-csv <path>` also writes the rows in the baselines' results layout, so Member
+C's `baselines/metrics.py` puts the guard in the same table as the baselines, on the
+same rows, with bootstrap CIs and per-attack-type rows:
+
+```bash
+python -m guard.predict --run-dir <output_dir>/qwen3-0.6b-content --split validation \
+    --results-csv results/qwen3-0.6b-content.csv
+cp baselines/results/*.csv results/
+python baselines/metrics.py --data baselines/mcptox.csv --results-dir results \
+    --out-dir results/tables_val --splits val \
+    --baselines regex promptguard local_judge api_judge qwen3-0.6b-content
+```
+
+This works for content-only guards, whose row ids are the baselines' ids. Use
+`--splits val` until Dec 3: that file names the validation split `val`.
 
 ## Benchmark (Nov 3)
 

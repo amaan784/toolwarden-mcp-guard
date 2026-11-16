@@ -3,7 +3,14 @@ import math
 import pytest
 
 from guard.dummy_data import make_dummy_rows
-from guard.predict import main, prediction_records, sanity_summary, two_way_probability
+from guard.predict import (
+    RESULTS_FIELDS,
+    main,
+    prediction_records,
+    results_rows,
+    sanity_summary,
+    two_way_probability,
+)
 
 
 def test_two_way_probability_matches_softmax():
@@ -41,6 +48,19 @@ def test_sanity_summary_counts_confusion_cells():
     summary = sanity_summary(records)
     assert (summary["tp"], summary["fn"], summary["fp"], summary["tn"]) == (1, 1, 1, 2)
     assert summary["accuracy"] == pytest.approx(0.6)
+    assert summary["precision"] == pytest.approx(0.5)
+    assert summary["recall"] == pytest.approx(0.5)
+    assert summary["f1"] == pytest.approx(0.5)
+    assert summary["fpr"] == pytest.approx(1 / 3)
+
+
+def test_results_rows_match_the_baselines_layout():
+    rows = make_dummy_rows(n_servers=3, per_server=2)[:2]  # benign, malicious
+    out = results_rows(prediction_records(rows, [0.7, 0.3], threshold=0.6), "guard-x")
+    assert all(list(r) == RESULTS_FIELDS for r in out)
+    assert [(r["label"], r["pred"]) for r in out] == [(0, 1), (1, 0)]
+    assert out[0]["attack_type"] == "none" and out[1]["attack_type"] == rows[1].attack_type
+    assert {r["baseline"] for r in out} == {"guard-x"} and out[0]["ok"] == 1
 
 
 def test_cli_refuses_test_split_without_flag(capsys):

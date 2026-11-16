@@ -2,3 +2,4 @@ base: qwen3-0.6b-content.yaml
 run_name: qwen3-0.6b-intent
 data:
   format: intent-aware
+  path: data/processed/guard_pairs.jsonl  # request-call pairs

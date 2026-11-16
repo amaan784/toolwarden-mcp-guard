@@ -88,3 +88,11 @@ def test_set_seed_is_reproducible():
     first = [random.random() for _ in range(3)]
     set_seed(123)
     assert [random.random() for _ in range(3)] == first
+
+
+def test_content_and_intent_configs_read_their_own_files():
+    for model in ("modernbert", "qwen3-0.6b", "qwen3-1.7b"):
+        content = load_config(CONFIG_DIR / f"{model}-content.yaml")
+        intent = load_config(CONFIG_DIR / f"{model}-intent.yaml")
+        assert content.data.path.endswith("guard_descriptions.jsonl")
+        assert intent.data.path.endswith("guard_pairs.jsonl")

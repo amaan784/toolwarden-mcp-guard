@@ -1,10 +1,10 @@
 """Turn schema rows into training records for the guard.
 
-PREREQUISITES FROM MEMBER A (dataset):
-  * data/processed/mcptox.jsonl - parsed MCPTox rows in the shared schema (Nov 3)
-  * the `split` column filled with server-level splits, ~31/7/7 servers (Nov 5)
-  * user_request / proposed_call pairs for the intent-aware format (Nov 3)
-Until those land, use the dummy file from `python -m guard.dummy_data`.
+PREREQUISITES FROM MEMBER A (dataset): the processed MCPTox and registry files with
+server-level splits, turned into the guard's two files by `python -m data.build_guard_data`:
+  * data/processed/guard_descriptions.jsonl - content-only rows
+  * data/processed/guard_pairs.jsonl - request-call pairs for the intent-aware format
+For a smoke run without them, use the dummy file from `python -m guard.dummy_data`.
 This module never assigns splits itself, so test servers cannot leak in.
 """
 
@@ -37,8 +37,8 @@ def load_rows(path: str | Path) -> list[ToolRow]:
     path = Path(path)
     if not path.exists():
         raise MissingPrerequisite(
-            f"{path} not found. This file comes from Member A's MCPTox parser "
-            "(data/processed/mcptox.jsonl). For a smoke run generate dummy data with "
+            f"{path} not found. Copy Member A's processed files into data/processed/ and "
+            "run `python -m data.build_guard_data`. For a smoke run generate dummy data with "
             "`python -m guard.dummy_data` and pass --set data.path=data/dummy/dummy.jsonl"
         )
     return load_jsonl(path)

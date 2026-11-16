@@ -9,15 +9,17 @@ guards: softmax over the two class logits. Both give a score in [0, 1].
 Output is JSONL, one object per row:
     {"id", "server", "label", "attack_type", "score", "pred", "threshold"}
 
-HANDOFF TO MEMBER C: precision/recall/F1/AUROC/FPR per attack type come from the
-shared eval/metrics.py (Nov 6), which reads this file. Until it lands, this script
-prints only a TEMPORARY accuracy/confusion sanity check. GuardScorer.score_one is
-the entry point the proxy (Nov 22) will call. Threshold tuning to <=5% FPR is Dec 3.
+HANDOFF TO MEMBER C: `--results-csv` also writes the rows in the baselines' results
+layout, so Member C's baselines/metrics.py puts the guard in the same table (same rows,
+bootstrap CIs, per-attack-type rows). This script itself prints only a quick check at
+one threshold. GuardScorer.score_one is the entry point the proxy (Nov 22) will call.
+Threshold tuning to <=5% FPR is Dec 3.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 from collections.abc import Sequence
@@ -31,6 +33,10 @@ from guard import data as guard_data
 from guard.config import GuardConfig, config_from_dict
 
 DEFAULT_THRESHOLD = 0.5  # placeholder until thresholds are tuned on validation (Dec 3)
+# Column order of baselines/results/<baseline>.csv (baselines/common.py FIELDS).
+RESULTS_FIELDS = [
+    "id", "attack_type", "label", "score", "pred", "baseline", "latency_s", "ok", "note",
+]
 
 
 def two_way_probability(malicious_logit: float, benign_logit: float) -> float:
@@ -62,15 +68,47 @@ def prediction_records(
 
 
 def sanity_summary(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    """TEMPORARY: accuracy and confusion counts until Member C's metrics module lands."""
+    """Quick check at one threshold; the full table comes from baselines/metrics.py."""
     counts = {"tp": 0, "fp": 0, "tn": 0, "fn": 0}
     for r in records:
         positive = r["label"] == "malicious"
         flagged = r["pred"] == "malicious"
         key = ("t" if positive == flagged else "f") + ("p" if flagged else "n")
         counts[key] += 1
-    total = max(1, len(records))
-    return {"n": len(records), "accuracy": (counts["tp"] + counts["tn"]) / total, **counts}
+    tp, fp, tn, fn = (counts[k] for k in ("tp", "fp", "tn", "fn"))
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    return {
+        "n": len(records),
+        "accuracy": (tp + tn) / max(1, len(records)),
+        "precision": precision,
+        "recall": recall,
+        "f1": 2 * precision * recall / (precision + recall) if precision + recall else 0.0,
+        "fpr": fp / (fp + tn) if fp + tn else 0.0,
+        **counts,
+    }
+
+
+def results_rows(records: Sequence[dict[str, Any]], name: str) -> list[dict[str, Any]]:
+    """Prediction records in the baselines' results layout, for baselines/metrics.py.
+
+    latency_s stays empty: per-check latency is measured on the T4 by Member C's harness,
+    not by this batched scoring run.
+    """
+    return [
+        {
+            "id": r["id"],
+            "attack_type": r["attack_type"] or "none",
+            "label": int(r["label"] == "malicious"),
+            "score": r["score"],
+            "pred": int(r["pred"] == "malicious"),
+            "baseline": name,
+            "latency_s": "",
+            "ok": 1,
+            "note": "",
+        }
+        for r in records
+    ]
 
 
 class GuardScorer:
@@ -141,6 +179,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--out", help="default: <run-dir>/predictions_<split>.jsonl")
     parser.add_argument(
+        "--results-csv",
+        help="also write the predictions in the baselines' results layout to this CSV",
+    )
+    parser.add_argument("--name", help="guard name in --results-csv (default: the run name)")
+    parser.add_argument(
         "--allow-test",
         action="store_true",
         help="score the test split (only for the single Dec 3 final evaluation)",
@@ -159,7 +202,15 @@ def main(argv: list[str] | None = None) -> None:
     with open(out, "w", encoding="utf-8", newline="\n") as handle:
         handle.writelines(json.dumps(r) + "\n" for r in records)
     print(f"wrote {len(records)} predictions to {out}")
-    print("TEMPORARY sanity check (real metrics: Member C's eval/metrics.py):")
+    if args.results_csv:
+        results = Path(args.results_csv)
+        results.parent.mkdir(parents=True, exist_ok=True)
+        with open(results, "w", encoding="utf-8", newline="") as handle:
+            writer = csv.DictWriter(handle, fieldnames=RESULTS_FIELDS)
+            writer.writeheader()
+            writer.writerows(results_rows(records, args.name or scorer.cfg.run_name))
+        print(f"wrote {results} for baselines/metrics.py")
+    print(f"quick check at threshold {args.threshold} (full table: baselines/metrics.py):")
     print(json.dumps(sanity_summary(records), indent=2))
 
 

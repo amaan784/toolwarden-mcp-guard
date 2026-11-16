@@ -14,6 +14,9 @@ used by every component. See [docs/data-schema.md](../docs/data-schema.md).
 | Labeling guide + stealthy generation prompts | Nov 8 | `docs/` |
 | Dataset v1.0 frozen, Cohen's kappa | Nov 15 | tagged release |
 
-The guard (`guard/data.py`) reads `data/processed/mcptox.jsonl` and refuses rows
-without a `split`, so it never invents its own split. `data/raw/` and
-`data/processed/` are git-ignored: no raw MCPTox data in the repo.
+`build_guard_data.py` (Member B) turns the processed files into the guard's two files,
+`data/processed/guard_descriptions.jsonl` (content-only) and `guard_pairs.jsonl`
+(intent-aware): it maps split `val` to `validation` and benign `attack_type` `"none"`
+to null, drops the extra columns, and joins each pair to its poisoned description. The
+guard (`guard/data.py`) refuses rows without a `split`, so it never invents its own
+split. `data/raw/` and `data/processed/` are git-ignored: no raw MCPTox data in the repo.
