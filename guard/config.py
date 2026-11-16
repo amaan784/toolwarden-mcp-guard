@@ -66,7 +66,7 @@ class TrainSettings:
 
 @dataclass
 class DataSettings:
-    path: str = "data/processed/mcptox.jsonl"  # produced by Member A's MCPTox parser
+    path: str = "data/processed/guard_descriptions.jsonl"  # python -m data.build_guard_data
     format: str = "content-only"
     train_split: str = "train"
     eval_split: str = "validation"

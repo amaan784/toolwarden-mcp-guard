@@ -18,8 +18,8 @@ train:
   scheduler: cosine
 
 data:
-  # PREREQ (Member A, Nov 3/5): parsed MCPTox JSONL with the split column filled.
-  path: data/processed/mcptox.jsonl
+  # Built from Member A's processed files by `python -m data.build_guard_data`.
+  path: data/processed/guard_descriptions.jsonl
   format: content-only
   train_split: train
   eval_split: validation

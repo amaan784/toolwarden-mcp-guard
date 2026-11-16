@@ -2,3 +2,4 @@ base: modernbert-content.yaml
 run_name: modernbert-intent
 data:
   format: intent-aware
+  path: data/processed/guard_pairs.jsonl  # request-call pairs
