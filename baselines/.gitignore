@@ -1,0 +1,14 @@
+# environments and secrets
+.venv/
+venv/
+.env
+*.key
+
+# python / OS
+__pycache__/
+*.pyc
+.DS_Store
+
+# run logs
+*.log
+nohup.out
