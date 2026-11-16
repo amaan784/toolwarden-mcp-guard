@@ -81,3 +81,13 @@ def test_resolve_dtype_explicit_choices():
     assert resolve_dtype("fp32") is torch.float32
     if not torch.cuda.is_available():
         assert resolve_dtype("auto") is torch.float32
+
+
+def test_full_fine_tunes_train_fp32_weights():
+    torch = pytest.importorskip("torch")
+    from guard.config import load_config
+    from guard.modeling import _model_kwargs
+
+    bert = load_config("configs/modernbert-content.yaml", ["model.precision=bf16"])
+    assert _model_kwargs(bert, for_training=True)["torch_dtype"] is torch.float32
+    assert _model_kwargs(bert)["torch_dtype"] is torch.bfloat16

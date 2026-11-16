@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from guard.config import GuardConfig, load_config, set_seed
-from guard.modeling import load_for_training, model_device, place_on_device
+from guard.modeling import load_for_training, model_device, place_on_device, resolve_dtype
 
 
 def parameter_counts(model: Any) -> dict[str, int]:
@@ -70,12 +70,15 @@ def benchmark_config(cfg: GuardConfig, batch_size: int, seq_len: int, steps: int
     optimizer = torch.optim.AdamW(
         [p for p in model.parameters() if p.requires_grad], lr=cfg.train.learning_rate
     )
+    # Same mixed precision as the Trainer (bf16/fp16 autocast over fp32 trainable weights).
+    amp_dtype = resolve_dtype(cfg.model.precision)
 
     times = []
     for step in range(steps + 1):  # step 0 is warm-up and not timed
         torch.cuda.synchronize()
         start = time.perf_counter()
-        loss = model(**batch).loss
+        with torch.autocast("cuda", dtype=amp_dtype, enabled=amp_dtype != torch.float32):
+            loss = model(**batch).loss
         loss.backward()
         optimizer.step()
         optimizer.zero_grad(set_to_none=True)

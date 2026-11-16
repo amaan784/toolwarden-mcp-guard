@@ -67,9 +67,15 @@ def _quantization_config(dtype: Any) -> Any:
     )
 
 
-def _model_kwargs(cfg: GuardConfig) -> dict[str, Any]:
+def _model_kwargs(cfg: GuardConfig, for_training: bool = False) -> dict[str, Any]:
+    import torch
+
     dtype = resolve_dtype(cfg.model.precision)
-    kwargs: dict[str, Any] = {"torch_dtype": dtype}
+    # Weights trained in full (ModernBERT) are kept in fp32 and the Trainer's bf16/fp16
+    # autocast does the fast maths: bf16 weights round small updates away, and fp16
+    # weights make the fp16 grad scaler fail on a T4. LoRA trains its own fp32 adapters.
+    weights = torch.float32 if for_training and not cfg.lora.enabled else dtype
+    kwargs: dict[str, Any] = {"torch_dtype": weights}
     if cfg.model.kind == "causal" and cfg.model.load_in_4bit:
         kwargs["quantization_config"] = _quantization_config(dtype)
         kwargs["device_map"] = {"": 0}
@@ -136,7 +142,7 @@ def load_for_training(cfg: GuardConfig) -> tuple[Any, Any]:
     from transformers import AutoModelForCausalLM, AutoModelForSequenceClassification
 
     tokenizer = load_tokenizer(cfg)
-    kwargs = _model_kwargs(cfg)
+    kwargs = _model_kwargs(cfg, for_training=True)
     if cfg.model.kind == "causal":
         model = AutoModelForCausalLM.from_pretrained(cfg.model.name, **kwargs)
         if cfg.model.load_in_4bit:
