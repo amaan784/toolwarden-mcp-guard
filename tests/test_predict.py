@@ -39,11 +39,11 @@ def test_prediction_records_apply_threshold():
 
 def test_sanity_summary_counts_confusion_cells():
     records = [
-        {"label": "malicious", "pred": "malicious"},
-        {"label": "malicious", "pred": "benign"},
-        {"label": "benign", "pred": "malicious"},
-        {"label": "benign", "pred": "benign"},
-        {"label": "benign", "pred": "benign"},
+        {"label": "malicious", "pred": "malicious", "score": 0.9},
+        {"label": "malicious", "pred": "benign", "score": 0.4},
+        {"label": "benign", "pred": "malicious", "score": 0.6},
+        {"label": "benign", "pred": "benign", "score": 0.2},
+        {"label": "benign", "pred": "benign", "score": 0.1},
     ]
     summary = sanity_summary(records)
     assert (summary["tp"], summary["fn"], summary["fp"], summary["tn"]) == (1, 1, 1, 2)
@@ -52,6 +52,9 @@ def test_sanity_summary_counts_confusion_cells():
     assert summary["recall"] == pytest.approx(0.5)
     assert summary["f1"] == pytest.approx(0.5)
     assert summary["fpr"] == pytest.approx(1 / 3)
+    assert summary["auroc"] == pytest.approx(5 / 6)  # 5 of 6 pairs ranked right
+    one_class = sanity_summary([{"label": "benign", "pred": "benign", "score": 0.1}])
+    assert one_class["auroc"] is None
 
 
 def test_results_rows_match_the_baselines_layout():

@@ -20,3 +20,13 @@ def test_training_args_use_warmup_steps_not_ratio():
     args = _common_args(cfg, Path("outputs/run"), 1246)
     assert "warmup_ratio" not in args
     assert isinstance(args["warmup_steps"], int) and args["warmup_steps"] > 0
+
+
+def test_report_to_reaches_the_trainer():
+    cfg = load_config(CONFIG_DIR / "qwen3-0.6b-content.yaml", ["output_dir=outputs"])
+    assert _common_args(cfg, Path("outputs/run"), 100)["report_to"] == "none"
+    cfg = load_config(
+        CONFIG_DIR / "qwen3-0.6b-content.yaml", ["output_dir=outputs", "train.report_to=wandb"]
+    )
+    assert _common_args(cfg, Path("outputs/run"), 100)["report_to"] == "wandb"
+

@@ -108,7 +108,23 @@ Add `--set model.use_unsloth=true` to load Qwen3 through Unsloth (CUDA only;
   adapter/               LoRA adapter + tokenizer   (model/ for full fine-tunes,
                          causal or classifier; guard.predict reloads from there)
   trainer/               intermediate checkpoints (save_total_limit kept)
+  wandb_run.json         W&B run id, only with train.report_to=wandb
 ```
+
+### Tracking with Weights & Biases (optional)
+
+Off by default. With `--set train.report_to=wandb` (and `pip install -e ".[track]"`, a
+`WANDB_API_KEY`), each training run becomes one W&B run (`guard/tracking.py`):
+
+- named after `run_name`, tagged with the backbone, format and seed, with the resolved
+  config;
+- the Trainer's loss and eval curves;
+- after `guard.predict`, that split's precision, recall, F1, FPR, AUROC and threshold in
+  the run summary (`validation/f1`, ...), so the W&B runs table is the results sheet.
+
+Only configs and metrics are sent: no data, predictions or weights (MCPTox text must not
+be redistributed), so keep the project private. `WANDB_PROJECT` sets the project
+(default `toolwarden`); `WANDB_MODE=offline` logs locally without an account.
 
 ## Predict
 

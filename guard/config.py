@@ -21,6 +21,7 @@ from guard.formats import FORMATS
 
 MODEL_KINDS = ("causal", "classifier")
 PRECISIONS = ("auto", "bf16", "fp16", "fp32")
+REPORT_TO = ("none", "wandb")
 QWEN_TARGET_MODULES = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 
 
@@ -62,6 +63,7 @@ class TrainSettings:
     eval_steps: int = 50
     save_steps: int = 50
     save_total_limit: int = 2
+    report_to: str = "none"  # "wandb": config, curves and metrics to W&B (guard/tracking.py)
 
 
 @dataclass
@@ -116,6 +118,7 @@ class GuardConfig:
                 t.learning_rate > 0 and t.batch_size >= 1 and t.grad_accum >= 1,
                 "learning_rate, batch_size and grad_accum must be positive",
             ),
+            (t.report_to in REPORT_TO, f"train.report_to must be one of {REPORT_TO}"),
             (d.train_split != d.eval_split, "train_split and eval_split must differ"),
             (
                 "test" not in (d.train_split, d.eval_split),

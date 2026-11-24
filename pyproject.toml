@@ -32,6 +32,8 @@ train = [
 ]
 # 4-bit QLoRA on a CUDA GPU (Colab L4/A100/T4).
 gpu = ["bitsandbytes>=0.43"]
+# Optional experiment tracking (train.report_to: wandb).
+track = ["wandb>=0.17"]
 dev = ["pytest>=8", "ruff>=0.6"]
 
 [tool.setuptools.packages.find]
