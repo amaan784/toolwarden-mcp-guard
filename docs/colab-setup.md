@@ -13,28 +13,28 @@ Notebook: [`notebooks/colab_qlora_smoke.ipynb`](../notebooks/colab_qlora_smoke.i
 
 1. Runtime > Change runtime type > L4 (or A100).
 2. The repo is private, so add a read-only GitHub token as a Colab secret named
-   `GITHUB_TOKEN` (key icon in the left bar). Then clone `main` and install:
-   ```python
-   from google.colab import userdata
-   token = userdata.get('GITHUB_TOKEN')
-   !git clone https://{token}@github.com/amaan784/toolwarden-mcp-guard.git
-   %cd toolwarden-mcp-guard
-   !pip install -q -e ".[train,gpu]"
-   ```
-3. Mount Drive. Checkpoints go to `/content/drive/MyDrive/toolwarden/checkpoints`
-   (shared folder path **to be confirmed by the team**). If Drive is not mounted,
-   `guard.train` stops with a message; pass `--set output_dir=outputs` for a
-   throwaway local run.
+   `GITHUB_TOKEN` (key icon in the left bar). The first cell clones `main` (or pulls it
+   on a rerun) and installs `.[train,gpu,track]`.
+3. Storage, set in the second cell:
+   - `USE_DRIVE = False` (default): Member A's four files are uploaded with a file
+     picker, outputs stay in `/content/outputs`, and the last cell downloads them as a
+     zip. Use this while `drive.mount` fails on the account ("credential propagation
+     was unsuccessful").
+   - `USE_DRIVE = True`: checkpoints go to `/content/drive/MyDrive/toolwarden/checkpoints`
+     (shared folder path **to be confirmed by the team**) and the data is read from the
+     team folder.
+   - `USE_WANDB = True` logs the real training runs to W&B; needs a `WANDB_API_KEY`
+     Colab secret (see [guard-training.md](guard-training.md)).
 4. **Oct 31 smoke test:** generate dummy data, train `configs/smoke-qwen3-0.6b.yaml`
    (30 steps), then run `guard.predict` on validation. Done when the loss goes down,
    `adapter/` is saved on Drive and predictions are written.
 5. **Nov 3 benchmark:** run `guard.benchmark` for the three backbones and paste the
    table into [status.md](status.md).
-6. **First content-only runs (Nov 8 / Nov 12):** copy Member A's processed files
-   (`mcptox_poisoned`, `mcptox_clean`, `registry_benign`, `mcptox_pairs`, all `.jsonl`
-   with splits) from `MyDrive/toolwarden/data/` to `data/processed/`, run
-   `python -m data.build_guard_data`, then train `configs/qwen3-0.6b-content.yaml` and
-   `configs/modernbert-content.yaml` and score validation with `--results-csv`.
+6. **First content-only runs (Nov 8 / Nov 12):** the notebook copies Member A's
+   processed files (`mcptox_poisoned`, `mcptox_clean`, `registry_benign`,
+   `mcptox_pairs`, all `.jsonl` with splits) to `data/processed/`, runs
+   `python -m data.build_guard_data`, then trains `configs/qwen3-0.6b-content.yaml` and
+   `configs/modernbert-content.yaml` and scores validation with `--results-csv`.
 7. **Compare with the baselines:** run Member C's `baselines/metrics.py` with
    `--splits val` on the guard and baseline results (the notebook's last cell).
 
