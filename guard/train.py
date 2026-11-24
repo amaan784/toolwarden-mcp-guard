@@ -22,6 +22,7 @@ import argparse
 import json
 import logging
 import math
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -39,6 +40,9 @@ DRIVE_ROOT = Path("/content/drive")
 
 
 def git_commit() -> str:
+    # Runners that copy the code without .git pass the version in (scripts/modal_app.py).
+    if os.environ.get("GUARD_GIT_COMMIT"):
+        return os.environ["GUARD_GIT_COMMIT"]
     try:
         out = subprocess.run(
             ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True, timeout=10

@@ -30,3 +30,9 @@ def test_report_to_reaches_the_trainer():
     )
     assert _common_args(cfg, Path("outputs/run"), 100)["report_to"] == "wandb"
 
+
+def test_git_commit_can_come_from_the_runner(monkeypatch):
+    from guard.train import git_commit
+
+    monkeypatch.setenv("GUARD_GIT_COMMIT", "9fe9be0-dirty")
+    assert git_commit() == "9fe9be0-dirty"

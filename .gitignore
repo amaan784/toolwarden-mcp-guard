@@ -187,5 +187,6 @@ data/raw/
 data/processed/
 data/dummy/
 outputs/
+modal-outputs/
 checkpoints/
 wandb/
