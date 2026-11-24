@@ -29,15 +29,25 @@ Findings from an external code review of the GPU paths, all fixed on this branch
 Still to confirm on Colab: the smoke test, and one long MCPTox row through
 `guard.train` and `guard.predict` once Member A's file lands.
 
-## Benchmark results (Nov 3)
+## Benchmark results (Nov 3 task, run Nov 16)
 
-_To fill in from `python -m guard.benchmark` on Colab:_
+`python -m guard.benchmark` on a Colab L4 (24 GB), 5 timed optimizer steps on a synthetic
+batch. Qwen3 is 4-bit NF4 + LoRA r=16; ModernBERT is a full fine-tune. All three fit
+easily at 1024 tokens.
 
 | model | gpu | seq_len | batch_size | peak_memory_gb | step_seconds | tokens_per_second | trainable_params |
 |---|---|---|---|---|---|---|---|
-| ModernBERT-base | | 512 | 4 | | | | |
-| Qwen3-0.6B (QLoRA) | | 512 | 4 | | | | |
-| Qwen3-1.7B (QLoRA) | | 512 | 4 | | | | |
+| ModernBERT-base | NVIDIA L4 | 512 | 4 | 3.18 | 0.118 | 17,340 | 149,606,402 |
+| Qwen3-0.6B (QLoRA) | NVIDIA L4 | 512 | 4 | 4.92 | 0.625 | 3,277 | 10,092,544 |
+| Qwen3-1.7B (QLoRA) | NVIDIA L4 | 512 | 4 | 6.56 | 1.289 | 1,589 | 17,432,576 |
+| ModernBERT-base | NVIDIA L4 | 1024 | 4 | 4.46 | 0.209 | 19,624 | 149,606,402 |
+| Qwen3-0.6B (QLoRA) | NVIDIA L4 | 1024 | 4 | 8.62 | 1.560 | 2,626 | 10,092,544 |
+| Qwen3-1.7B (QLoRA) | NVIDIA L4 | 1024 | 4 | 10.49 | 2.930 | 1,398 | 17,432,576 |
+
+The same run's smoke test stopped before training: transformers 5 removed
+`warmup_ratio` from `TrainingArguments`. Fixed by passing `warmup_steps`
+(`guard/train.py`); checked end to end on CPU with tiny Qwen3 and ModernBERT models on
+transformers 5.24 / TRL 1.18.
 
 ## Later milestones (not started)
 

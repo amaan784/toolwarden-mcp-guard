@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import subprocess
 import time
 from pathlib import Path
@@ -72,7 +73,20 @@ def write_run_metadata(cfg: GuardConfig, run_dir: Path, summaries: dict[str, Any
     (run_dir / "run_info.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
 
 
-def _common_args(cfg: GuardConfig, run_dir: Path) -> dict[str, Any]:
+def warmup_steps(cfg: GuardConfig, n_train: int) -> int:
+    """train.warmup_ratio as a step count.
+
+    transformers 5 dropped `warmup_ratio`, and transformers 4 reads a fractional
+    `warmup_steps` as steps, so a whole number of steps is the one form both versions
+    agree on. Optimizer steps per epoch are counted the way the Trainer does.
+    """
+    t = cfg.train
+    per_epoch = max(1, math.ceil(n_train / t.batch_size) // t.grad_accum)
+    total = t.max_steps if t.max_steps > 0 else math.ceil(t.epochs * per_epoch)
+    return math.ceil(total * t.warmup_ratio)
+
+
+def _common_args(cfg: GuardConfig, run_dir: Path, n_train: int) -> dict[str, Any]:
     import torch
 
     t = cfg.train
@@ -85,7 +99,7 @@ def _common_args(cfg: GuardConfig, run_dir: Path) -> dict[str, Any]:
         "per_device_train_batch_size": t.batch_size,
         "per_device_eval_batch_size": t.eval_batch_size,
         "gradient_accumulation_steps": t.grad_accum,
-        "warmup_ratio": t.warmup_ratio,
+        "warmup_steps": warmup_steps(cfg, n_train),
         "weight_decay": t.weight_decay,
         "lr_scheduler_type": t.scheduler,
         "logging_steps": t.logging_steps,
@@ -112,7 +126,7 @@ def build_causal_trainer(cfg, model, tokenizer, train_rows, eval_rows, run_dir):
     train_ds = Dataset.from_list(guard_data.causal_records(train_rows, fmt, tokenizer, max_len))
     eval_ds = Dataset.from_list(guard_data.causal_records(eval_rows, fmt, tokenizer, max_len))
     args = SFTConfig(
-        **_common_args(cfg, run_dir),
+        **_common_args(cfg, run_dir, len(train_rows)),
         max_length=cfg.model.max_seq_length,
         completion_only_loss=True,
         gradient_checkpointing=cfg.model.load_in_4bit,
@@ -149,7 +163,7 @@ def build_classifier_trainer(cfg, model, tokenizer, train_rows, eval_rows, run_d
 
     return Trainer(
         model=model,
-        args=TrainingArguments(**_common_args(cfg, run_dir)),
+        args=TrainingArguments(**_common_args(cfg, run_dir, len(train_rows))),
         train_dataset=to_dataset(train_rows),
         eval_dataset=to_dataset(eval_rows),
         data_collator=DataCollatorWithPadding(tokenizer),
