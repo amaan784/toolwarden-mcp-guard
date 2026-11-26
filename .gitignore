@@ -32,3 +32,5 @@ data/final/*.jsonl
 outputs/
 checkpoints/
 wandb/
+data/kappa/*
+!data/kappa/*_labels.csv
