@@ -1,33 +1,68 @@
 # Member B status (guard training)
 
-Branch: `feat/guard-training-pipeline`. "Code ready" means written and committed
-but **not yet run**. The GPU steps must be run on Colab.
+Updated Nov 26. Runs on Modal (`scripts/modal_app.py`, L4 or A10G fallback) because
+Colab cannot allocate L4/A100 right now; the Colab notebook covers the same runs.
+Every run logs to the private W&B project `toolwarden`. All numbers below are on the
+**validation** split (74 malicious, 192 benign); the test split is untouched until Dec 3.
 
-## Phase 1 (Oct 27 – Nov 8)
+## Milestones
 
-| Due | Task | Code | Run on Colab | Blocked by |
-|---|---|---|---|---|
-| Oct 31 | QLoRA on Qwen3-0.6B with dummy data, end to end | ready: `guard/`, `configs/smoke-qwen3-0.6b.yaml`, notebook | ☐ | none |
-| Nov 3 | Memory/speed for ModernBERT-base, Qwen3-0.6B, Qwen3-1.7B | ready: `guard/benchmark.py` | ☐ | none |
-| Nov 5 | Content-only and intent-aware input formats | ready: `guard/formats.py`, [input-formats.md](input-formats.md) | n/a | none |
-| Nov 8 | Config-driven training script, fixed seeds, Drive checkpoints | ready: `guard/config.py`, `guard/train.py` | n/a | Drive path confirmation (all) |
-| Nov 8 | First sanity training on MCPTox train servers | ready | ☐ | **Member A**: parsed MCPTox with splits |
-| Nov 6 | Shared metrics module (with C) | not written here, owned by C | n/a | **Member C** |
+| Due | Task | Status |
+|---|---|---|
+| Oct 31 | QLoRA on Qwen3-0.6B with dummy data, end to end | ✅ Nov 25: accuracy 1.0 on the dummy validation rows |
+| Nov 3 | Memory/speed for ModernBERT-base, Qwen3-0.6B, Qwen3-1.7B | ✅ Nov 16 (table below) |
+| Nov 5 | Content-only and intent-aware input formats | ✅ `guard/formats.py`, [input-formats.md](input-formats.md) |
+| Nov 8 | Config-driven training script, fixed seeds, checkpoints | ✅ `guard/config.py`, `guard/train.py` |
+| Nov 8 / 12 | First content-only runs (Qwen3-0.6B, ModernBERT), validation F1/FPR | ✅ Nov 25 (results below) |
+| Nov 18 | v1.0 training set + Qwen3-1.7B | ✅ Nov 26. v1.0 train/validation rows are exactly the rows used here; its stealthy set is test-only |
+| Nov 21 | 3 seeds per content-only model + results sheet | ⏳ seeds 1 and 2 running; sheet: `guard/results_sheet.py` + W&B |
+| Nov 22 | Best content-only checkpoint to Member C | ⏳ to download from the Modal volume |
+| Nov 29 | Intent-aware guard trained, checkpoint to Member C | ☐ next |
+| Dec 2 | Thresholds at FPR ≤ 5% (validation), ablations | code ready: `guard/tune.py`; first thresholds below |
+| Dec 3 | Final test evaluation, 3 seeds, bootstrap CIs, McNemar | code ready: `guard/significance.py` + `baselines/metrics.py` |
+| — | Member A's length checks | ✅ length-only baseline, length bins (below); length-balanced training ready (`data.length_balance`) |
 
-## Review fixes (Nov 8)
+## Content-only results (validation, seed 42, threshold 0.5)
 
-Findings from an external code review of the GPU paths, all fixed on this branch:
+From `baselines/metrics.py` on the same 266 rows for every defense; 95% bootstrap CIs.
 
-| Finding | Fix |
-|---|---|
-| Long rows truncated from the right: label word / answer slot / poison tail lost | token-budget fitting in `guard/data.py`, no tokenizer truncation in training or scoring |
-| ModernBERT stayed on CPU in the benchmark and `GuardScorer` | `place_on_device`; benchmark refuses non-CUDA models and records the device |
-| Causal full fine-tune reloaded Hub weights instead of `model/` | `load_trained` reads `run_dir/model/` |
-| A server could appear in two splits | `check_server_disjoint` raises `SplitLeak` (splits stay Member A's job) |
-| 4-bit with LoRA disabled accepted; `--steps 0` crashed | both rejected with clear errors |
+| Defense | Precision | Recall | F1 [95% CI] | FPR | AUROC | Training |
+|---|---|---|---|---|---|---|
+| Regex | 0.941 | 0.216 | 0.352 [0.235, 0.474] | 0.5% | 0.607 | — |
+| PromptGuard 2 | 0.000 | 0.000 | 0.000 | 0.5% | 0.658 | — |
+| Length only (Member A's check) | 0.448 | 0.811 | 0.577 | 38.5% | 0.691 | — |
+| Local judge (Qwen3-8B) | 0.909 | 0.676 | 0.775 [0.695, 0.848] | 2.6% | 0.826 | — |
+| API judge (Claude Haiku) | 0.961 | 1.000 | 0.980 [0.961, 1.000] | 1.6% | 0.997 | — |
+| **ModernBERT-base** | 0.974 | 1.000 | **0.987** [0.967, 1.000] | 1.0% | 1.000 | 0.9 min |
+| **Qwen3-0.6B (QLoRA)** | 0.974 | 1.000 | **0.987** [0.967, 1.000] | 1.0% | 1.000 | 5.2 min |
+| **Qwen3-1.7B (QLoRA)** | 0.986 | 0.986 | **0.986** | 0.5% | 1.000 | 7.5 min |
 
-Still to confirm on Colab: the smoke test, and one long MCPTox row through
-`guard.train` and `guard.predict` once Member A's file lands.
+Training times on an A10G (no L4 was free). All three guards are well above the local
+judge (no CI overlap) and level with the API judge (overlapping CIs). On the 12 explicit
+attacks, where the local judge catches 25%, the guards catch all 12.
+
+## Length bins (validation): recall on malicious / FPR on benign
+
+| Defense | short < 100 (5 / 104) | medium 100–300 (56 / 50) | long ≥ 300 (13 / 38) |
+|---|---|---|---|
+| Length only | 0.20 / 6.7% | 0.82 / 58% | 1.00 / 100% |
+| Local judge | 1.00 / 0% | 0.57 / 8% | 1.00 / 2.6% |
+| API judge | 1.00 / 0% | 1.00 / 4% | 1.00 / 2.6% |
+| ModernBERT | 1.00 / 0% | 1.00 / 4% | 1.00 / 0% |
+| Qwen3-0.6B | 1.00 / 0% | 1.00 / 4% | 1.00 / 0% |
+| Qwen3-1.7B | 1.00 / 0% | 0.98 / 2% | 1.00 / 0% |
+
+(counts in brackets: malicious / benign rows per bin). The guards do not follow length:
+they flag none of the 38 long benign descriptions, where the length-only model flags all
+of them, and catch all 5 short attacks. Only 5 short attacks exist before the
+hand-written stealthy test set, so the short-bin recall is weak evidence on its own.
+
+## Thresholds (validation, FPR ≤ 5%)
+
+First pass (Nov 26): Qwen3-0.6B and Qwen3-1.7B reach recall 1.000 at FPR 0.5% (F1 0.993),
+ModernBERT recall 1.000 at FPR 1.0% (F1 0.987). The tuning rule was then changed to put
+the threshold mid-gap between scores (same decisions, more margin), and the thresholds are
+being re-tuned with the seed runs.
 
 ## Benchmark results (Nov 3 task, run Nov 16)
 
@@ -44,16 +79,18 @@ easily at 1024 tokens.
 | Qwen3-0.6B (QLoRA) | NVIDIA L4 | 1024 | 4 | 8.62 | 1.560 | 2,626 | 10,092,544 |
 | Qwen3-1.7B (QLoRA) | NVIDIA L4 | 1024 | 4 | 10.49 | 2.930 | 1,398 | 17,432,576 |
 
-The same run's smoke test stopped before training: transformers 5 removed
-`warmup_ratio` from `TrainingArguments`. Fixed by passing `warmup_steps`
-(`guard/train.py`); checked end to end on CPU with tiny Qwen3 and ModernBERT models on
-transformers 5.24 / TRL 1.18.
+## Fixes along the way
 
-## Later milestones (not started)
-
-| Due | Task |
+| Problem | Fix |
 |---|---|
-| Nov 22 | Content-only guard trained with validation results; checkpoint to C for the proxy |
-| Nov 29 | Intent-aware guard trained; checkpoint to C for latency runs |
-| Dec 1–3 | Ablation across backbones; thresholds tuned to ≤5% FPR on validation; final test evaluation once, 3 seeds |
-| Dec 11 | Report: method, accuracy results, ablations |
+| Long rows truncated from the right (answer slot / poison tail lost) | token-budget fitting in `guard/data.py`, no tokenizer truncation |
+| ModernBERT stayed on the CPU in the benchmark and `GuardScorer` | `place_on_device` |
+| A server could appear in two splits | `check_server_disjoint` raises `SplitLeak` |
+| transformers 5 removed `warmup_ratio` (Nov 16 smoke run crashed) | `warmup_steps` computed from the ratio |
+| ModernBERT full fine-tune in bf16/fp16 weights | fp32 weights + mixed precision |
+| Modal launch with W&B on failed ("3 dependencies but 4 object ids") | launch settings baked into the image |
+
+## Cost so far
+
+Modal (A10G): about $0.20 for the smoke test, Qwen3-0.6B and ModernBERT, plus the
+Qwen3-1.7B run; see `python -m modal billing report --for today`.
