@@ -1,6 +1,6 @@
 # Member B status (guard training)
 
-Updated Nov 26 (all training through the Nov 29 milestone done). Runs on Modal (`scripts/modal_app.py`, L4 or A10G fallback) because
+Updated Nov 25 (all training through the Nov 29 milestone done). Runs on Modal (`scripts/modal_app.py`, L4 or A10G fallback) because
 Colab cannot allocate L4/A100 right now; the Colab notebook covers the same runs.
 Every run logs to the private W&B project [`toolwarden`](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden) (training curves,
 config and validation metrics per run; ask Member B for access). All numbers are on the
@@ -15,10 +15,10 @@ config and validation metrics per run; ask Member B for access). All numbers are
 | Nov 5 | Content-only and intent-aware input formats | ✅ `guard/formats.py`, [input-formats.md](input-formats.md) |
 | Nov 8 | Config-driven training script, fixed seeds, checkpoints | ✅ `guard/config.py`, `guard/train.py` |
 | Nov 8 / 12 | First content-only runs (Qwen3-0.6B, ModernBERT), validation F1/FPR | ✅ Nov 25 (results below) |
-| Nov 18 | v1.0 training set + Qwen3-1.7B | ✅ Nov 26. v1.0 train/validation rows are exactly the rows used here; its stealthy set is test-only |
-| Nov 21 | 3 seeds per content-only model + results sheet | ✅ Nov 26: seeds 42, 1, 2 for all three backbones; sheet: `guard/results_sheet.py` + W&B |
+| Nov 18 | v1.0 training set + Qwen3-1.7B | ✅ Nov 25. v1.0 train/validation rows are exactly the rows used here; its stealthy set is test-only |
+| Nov 21 | 3 seeds per content-only model + results sheet | ✅ Nov 25: seeds 42, 1, 2 for all three backbones; sheet: `guard/results_sheet.py` + W&B |
 | Nov 22 | Best content-only checkpoint to Member C | ✅ ready: `qwen3-0.6b-content-v1` (31 MB, threshold 0.973); to upload to the team Drive |
-| Nov 29 | Intent-aware guard trained, checkpoint to Member C | ✅ Nov 26: all three backbones, 3 seeds for the best (Qwen3-1.7B); checkpoint `qwen3-1.7b-intent-v1` (45 MB, threshold 0.212) ready; to upload |
+| Nov 29 | Intent-aware guard trained, checkpoint to Member C | ✅ Nov 25: all three backbones, 3 seeds for the best (Qwen3-1.7B); checkpoint `qwen3-1.7b-intent-v1` (45 MB, threshold 0.212) ready; to upload |
 | Dec 2 | Thresholds at FPR ≤ 5% (validation), ablations | ✅ thresholds for every run by two rules (highest recall / highest F1); **team to pick the rule**; ablation numbers in results.md |
 | Dec 3 | Final test evaluation, 3 seeds, bootstrap CIs, McNemar | code ready: `guard/significance.py` + `baselines/metrics.py` |
 | — | Member A's length checks | ✅ length-only baseline, length bins, length-balanced run (`qwen3-0.6b-content-v1-lenbal`: same F1 0.987) |
