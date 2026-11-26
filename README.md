@@ -21,7 +21,7 @@ latency on a T4.
 
 | Path | Owner | Contents | Status |
 |---|---|---|---|
-| `data/` | A (Daniyah); schema shared | `schema.py`: shared JSONL row schema. MCPTox parser, registry data, splits | schema done, rest **pending (A)** |
+| `data/` | A (Daniyah); schema shared | Shared JSONL schema, MCPTox + registry parsers, split assignment, hand-authored stealthy eval, dataset assembly, data card, download script. See [data/README.md](data/README.md) | **done (v1.0)** |
 | `guard/` | B (Amaan) | input formats, config, QLoRA loading, training, scoring, benchmark | Nov 8 code done, GPU runs pending |
 | `configs/` | B (Amaan) | YAML run configs for 3 backbones × 2 input formats + smoke test | done |
 | `notebooks/` | B (Amaan) | Colab notebook: smoke test, benchmark, first training | done |
@@ -31,6 +31,17 @@ latency on a T4.
 | `docs/` | All | design and how-to docs, see [docs/README.md](docs/README.md) | in progress |
 | `tests/` | All | pytest unit tests (CPU only, no model downloads) | |
 
+## Dataset (v1.0)
+
+Frozen and ready to train on. Content view: 1,837 tool descriptions (516 malicious /
+1,321 benign); intent view: 7,547 request→call pairs. All attack data is real (MCPTox)
+or hand-authored — nothing is model-generated. The hard positive class is MCPTox's
+implicit-overt attacks; a 35-row hand-authored stealthy set (30 attacks + 5 benign
+twins) is held out in the test split as a generalization check. Full counts, length
+spread, labeling agreement (Cohen's κ 0.65 binary), and provenance are in
+[`data/final/data_card.md`](data/final/data_card.md); build instructions in
+[`data/README.md`](data/README.md).
+
 ## Quick start
 
 ```bash
@@ -39,7 +50,9 @@ pip install -e ".[train,gpu]"      # training on a CUDA GPU (Colab)
 pytest
 ```
 
-Smoke test on Colab (L4/A100), with dummy data until Member A's parsed MCPTox lands:
+Smoke test on Colab (L4/A100). The parsed MCPTox dataset is now available (rebuild it
+with the scripts in [data/README.md](data/README.md)); the smoke test still runs on
+dummy data if you want a quick check without the full dataset:
 
 ```bash
 python -m guard.dummy_data --out data/dummy/dummy.jsonl
@@ -53,11 +66,16 @@ Full details: [docs/guard-training.md](docs/guard-training.md) and
 
 ## Data policy
 
-- No raw MCPTox data, generated data or checkpoints are committed (`data/raw/`,
-  `data/processed/`, `outputs/` are git-ignored). MCPTox is fetched by a download
-  script (Member A).
-- Splits are **server-level** (~31 train / 7 validation / 7 test servers), so test
-  servers are never seen in training.
+- No raw MCPTox or MCP-Flow data, derived data, or checkpoints are committed
+  (`data/raw/`, `data/processed/`, `data/final/*.jsonl`, `outputs/` are git-ignored).
+  The raw sources are fetched at pinned commits by `python data/download_data.py`
+  (MCPTox `630121b3`, MCP-Flow `ae0446b3`).
+- Committed data is only what carries no MCPTox/MCP-Flow text: the hand-authored
+  stealthy eval set (`data/eval/`), the server→split map
+  (`data/splits/server_splits.json`), and the data card (`data/final/data_card.md`).
+- Splits are **server-level**, so no server's descriptions, requests, or calls appear
+  in both training and test; the hand-authored stealthy set is held out entirely in
+  test. Exact split in [`data/final/data_card.md`](data/final/data_card.md).
 - The test split is used **once**, for the Dec 3 final evaluation. The training
   config and `guard.predict` both refuse it by default.
 
