@@ -10,6 +10,8 @@ Run from the repo root:
     modal run scripts/modal_app.py              # smoke + Qwen3-0.6B + ModernBERT + comparison
     modal run scripts/modal_app.py --steps qwen3-1.7b-content,compare
     modal run scripts/modal_app.py --steps qwen3-0.6b-content --seeds 1,2
+    modal run scripts/modal_app.py --steps qwen3-0.6b-content --tag lenbal --overrides
+        "data.length_balance=true"   # a variant, named qwen3-0.6b-content-v1-lenbal
     modal run --detach scripts/modal_app.py --steps qwen3-0.6b-intent   # survives closing
     GUARD_GPU=A10G modal run scripts/modal_app.py   # another GPU (default L4)
     GUARD_GPU=L4,A10G modal run scripts/modal_app.py   # L4, or A10G if no L4 is free
@@ -30,9 +32,11 @@ then launch with GUARD_WANDB=1. The test split is never scored here (Dec 3 rule)
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import shutil
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
 import modal
@@ -81,9 +85,11 @@ hf_cache = modal.Volume.from_name("toolwarden-hf-cache", create_if_missing=True)
 app = modal.App("toolwarden-guard", image=image)
 
 
-def run_name(step: str, seed: int) -> str:
-    """`-v1`: Member A's frozen v1.0 train/validation rows. Non-default seeds get `-s<seed>`."""
-    return f"{step}-v1" if seed == DEFAULT_SEED else f"{step}-v1-s{seed}"
+def run_name(step: str, seed: int, tag: str = "") -> str:
+    """`-v1`: Member A's frozen v1.0 train/validation rows; then `-<tag>` for a variant
+    (e.g. `lenbal`) and `-s<seed>` for non-default seeds, always last."""
+    name = f"{step}-v1" + (f"-{tag}" if tag else "")
+    return name if seed == DEFAULT_SEED else f"{name}-s{seed}"
 
 
 def build_data_command() -> list[str]:
@@ -91,8 +97,12 @@ def build_data_command() -> list[str]:
             "--out-dir", f"{OUT}/data"]
 
 
-def commands(steps: list[str], seeds: list[int], wandb: bool) -> list[list[str]]:
-    """Shell commands for the requested GPU steps, in order."""
+def commands(
+    steps: list[str], seeds: list[int], wandb: bool, tag: str = "",
+    overrides: Sequence[str] = (),
+) -> list[list[str]]:
+    """Shell commands for the requested GPU steps, in order. `overrides` (KEY=VALUE config
+    settings, e.g. data.length_balance=true) go to every training run, named with `tag`."""
     py = ["python", "-m"]
     track = ["train.report_to=wandb"] if wandb else []
     cmds = [build_data_command()]
@@ -109,11 +119,11 @@ def commands(steps: list[str], seeds: list[int], wandb: bool) -> list[list[str]]
         elif step in CONTENT or step in INTENT:
             data = "guard_descriptions" if step in CONTENT else "guard_pairs"
             for seed in seeds:
-                run = run_name(step, seed)
+                run = run_name(step, seed, tag)
                 cmds.append([
                     *py, "guard.train", "--config", f"configs/{step}.yaml", "--set",
                     f"run_name={run}", f"seed={seed}", f"output_dir={OUT}/runs",
-                    f"data.path={OUT}/data/{data}.jsonl", *track,
+                    f"data.path={OUT}/data/{data}.jsonl", *track, *overrides,
                 ])
                 predict = [*py, "guard.predict", "--run-dir", f"{OUT}/runs/{run}",
                            "--split", "validation"]
@@ -197,10 +207,13 @@ def analysis(step: str, env: dict[str, str]) -> None:
     secrets=[modal.Secret.from_name("wandb")] if WANDB else [],
     timeout=6 * 60 * 60,
 )
-def run_steps(steps: list[str], seeds: list[int], wandb: bool, commit: str) -> None:
+def run_steps(
+    steps: list[str], seeds: list[int], wandb: bool, commit: str, tag: str = "",
+    overrides: Sequence[str] = (),
+) -> None:
     env = {**os.environ, "GUARD_GIT_COMMIT": commit, "HF_HOME": HF_CACHE,
            "PYTHONUNBUFFERED": "1"}
-    for cmd in commands(steps, seeds, wandb):
+    for cmd in commands(steps, seeds, wandb, tag, overrides):
         _run(cmd, env)
         outputs.commit()  # keep finished runs even if a later step fails
     hf_cache.commit()
@@ -217,7 +230,10 @@ def run_analysis(steps: list[str]) -> None:
 
 
 @app.local_entrypoint()
-def main(steps: str = DEFAULT_STEPS, seeds: str = str(DEFAULT_SEED)) -> None:
+def main(
+    steps: str = DEFAULT_STEPS, seeds: str = str(DEFAULT_SEED), tag: str = "",
+    overrides: str = "",
+) -> None:
     names = [s.strip() for s in steps.split(",") if s.strip()]
     unknown = sorted(set(names) - set(STEPS))
     if unknown:
@@ -234,7 +250,11 @@ def main(steps: str = DEFAULT_STEPS, seeds: str = str(DEFAULT_SEED)) -> None:
     gpu_steps = [s for s in names if s not in ANALYSIS]
     cpu_steps = [s for s in names if s in ANALYSIS]
     if gpu_steps:
-        run_steps.remote(gpu_steps, seed_list, WANDB, commit)
+        override_list = overrides.split()
+        bad = [o for o in override_list if "=" not in o]
+        if bad or (override_list and not tag) or not re.fullmatch(r"[a-z0-9-]*", tag):
+            raise SystemExit("use --tag <lowercase-name> with --overrides 'key=value ...'")
+        run_steps.remote(gpu_steps, seed_list, WANDB, commit, tag, override_list)
     if cpu_steps:
         run_analysis.remote(cpu_steps)
     print("done. Download: modal volume get toolwarden-outputs results ./modal-outputs")
