@@ -122,7 +122,8 @@ Off by default. With `--set train.report_to=wandb` (and `pip install -e ".[track
 - after `guard.predict`, that split's precision, recall, F1, FPR, AUROC and threshold in
   the run summary (`validation/f1`, ...), so the W&B runs table is the results sheet.
 
-Only configs and metrics are sent: no data, predictions or weights (MCPTox text must not
+The team's runs are in the private project [`toolwarden`](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden); each run's link is
+also in the last table of [results.md](results.md). Only configs and metrics are sent: no data, predictions or weights (MCPTox text must not
 be redistributed), so keep the project private. `WANDB_PROJECT` sets the project
 (default `toolwarden`); `WANDB_MODE=offline` logs locally without an account.
 

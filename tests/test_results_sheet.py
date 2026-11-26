@@ -30,11 +30,16 @@ def test_rows_and_seed_summary(tmp_path):
     make_run(tmp_path, "qwen3-0.6b-content-v1-s1", 1, [0.9, 0.4, 0.1, 0.2])  # misses one
     make_run(tmp_path, "smoke-qwen3-0.6b", 42, [0.9, 0.8, 0.1, 0.2])  # left out
     tune(tmp_path / "qwen3-0.6b-content-v1")
+    (tmp_path / "qwen3-0.6b-content-v1" / "wandb_run.json").write_text(
+        json.dumps({"id": "abc", "project": "toolwarden",
+                    "url": "https://wandb.ai/team/toolwarden/runs/abc"}), encoding="utf-8")
     rows = collect(tmp_path)
     assert [r["run"] for r in rows] == ["qwen3-0.6b-content-v1", "qwen3-0.6b-content-v1-s1"]
     assert rows[0]["f1@0.5"] == 1.0 and rows[0]["train_minutes"] == 10.0
     assert rows[0]["commit"] == "abc1234" and "threshold" in rows[0]
     assert rows[1]["recall@0.5"] == 0.5 and "threshold" not in rows[1]
+    assert rows[0]["wandb"] == "https://wandb.ai/team/toolwarden/runs/abc"
+    assert rows[1]["wandb"] == ""
     (summary,) = seed_summary(rows)
     assert summary["group"] == "qwen3-0.6b-content-v1" and summary["seeds"] == "42 1"
     assert summary["recall@0.5_mean"] == pytest.approx(0.75)

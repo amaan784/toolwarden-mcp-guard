@@ -2,7 +2,8 @@
 
 Updated Nov 26. Runs on Modal (`scripts/modal_app.py`, L4 or A10G fallback) because
 Colab cannot allocate L4/A100 right now; the Colab notebook covers the same runs.
-Every run logs to the private W&B project `toolwarden`. All numbers below are on the
+Every run logs to the private W&B project [`toolwarden`](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden) (training curves,
+config and validation metrics per run; ask Member B for access). All numbers below are on the
 **validation** split (74 malicious, 192 benign); the test split is untouched until Dec 3.
 
 ## Milestones

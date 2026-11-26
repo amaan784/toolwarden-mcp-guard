@@ -116,16 +116,25 @@ def mean_std(row: dict[str, str], column: str, as_pct: bool = False) -> str:
 
 def runs_table(rows: list[dict[str, str]], fmt: str) -> list[str]:
     lines = ["| Run | Seed | Train (min) | F1 @ 0.5 | FPR @ 0.5 | AUROC | Threshold | F1 tuned "
-             "| FPR tuned |", "|---|---|---|---|---|---|---|---|---|"]
+             "| FPR tuned | W&B |", "|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         if r["format"] != fmt:
             continue
+        wandb = f"[run]({r['wandb']})" if r.get("wandb") else ""
         lines.append(
             f"| {r['run']} | {r['seed']} | {r['train_minutes']} | {num(r.get('f1@0.5'))} | "
             f"{pct(r.get('fpr@0.5'))} | {num(r.get('auroc@0.5'))} | "
             f"{num(r.get('threshold'), 4)} | {num(r.get('f1@tuned'))} | "
-            f"{pct(r.get('fpr@tuned'))} |")
+            f"{pct(r.get('fpr@tuned'))} | {wandb} |")
     return lines
+
+
+def wandb_project(rows: list[dict[str, str]]) -> str | None:
+    """The W&B project URL, from any run's W&B link (…/<project>/runs/<id>)."""
+    for r in rows:
+        if r.get("wandb") and "/runs/" in r["wandb"]:
+            return r["wandb"].split("/runs/")[0]
+    return None
 
 
 def length_table(markdown: str) -> list[str]:
@@ -177,6 +186,11 @@ def build(results: Path) -> str:
         "`baselines/metrics.py`; every defense is scored on the same rows.",
         "",
     ]
+    sheet = read_csv(results / "sheet" / "results_sheet.csv")
+    project = wandb_project(sheet)
+    if project:
+        out += [f"Training curves and per-run metrics: **[W&B project]({project})** (private; "
+                "ask Member B for access). Each run's own link is in the last table.", ""]
     overall = read_csv(results / "tables_val" / "overall_val.csv")
     out += ["## Content-only guards vs baselines (threshold 0.5, seed 42)", ""]
     out += overall_table(overall) if overall else ["_Not available yet (run the `compare` step)._"]
@@ -220,7 +234,6 @@ def build(results: Path) -> str:
         "_Not available yet (run the `length` step)._"]
     out.append("")
 
-    sheet = read_csv(results / "sheet" / "results_sheet.csv")
     out += ["## Every run", "", "### Content-only", ""]
     out += runs_table(sheet, "content-only") if sheet else ["_Not available yet._"]
     out += ["", "### Intent-aware", ""]

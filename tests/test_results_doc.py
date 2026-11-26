@@ -41,3 +41,20 @@ def test_page_has_tables_and_placeholders(tmp_path):
     assert "| Local judge (Qwen3-8B) | 1.00 / 0.0% |" in page
     assert "_Not available yet (run `tune`, then `compare`)._" in page
     assert "_Not run yet (Nov 29 milestone)._" in page
+
+
+def test_wandb_links_from_the_sheet(tmp_path):
+    columns = ["run", "group", "model", "format", "seed", "commit", "train_minutes",
+               "eval_loss", "wandb"]
+    write(tmp_path / "sheet" / "results_sheet.csv", columns, [
+        {"run": "qwen3-0.6b-content-v1", "group": "g", "model": "Qwen3-0.6B",
+         "format": "content-only", "seed": 42, "commit": "abc", "train_minutes": 5.2,
+         "eval_loss": 0.1, "wandb": "https://wandb.ai/team/toolwarden/runs/abc"},
+        {"run": "modernbert-content-v1", "group": "g", "model": "ModernBERT-base",
+         "format": "content-only", "seed": 42, "commit": "abc", "train_minutes": 0.9,
+         "eval_loss": 0.1, "wandb": ""},
+    ])
+    page = results_doc.build(tmp_path)
+    assert "[W&B project](https://wandb.ai/team/toolwarden)" in page
+    assert "[run](https://wandb.ai/team/toolwarden/runs/abc) |" in page
+    assert "| modernbert-content-v1 | 42 | 0.9 |" in page

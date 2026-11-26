@@ -22,6 +22,7 @@ from typing import Any
 import yaml
 
 from guard.predict import sanity_summary
+from guard.tracking import RUN_FILE as WANDB_RUN_FILE
 from guard.tune import THRESHOLD_FILE, read_predictions
 
 METRICS = ("precision", "recall", "f1", "fpr", "auroc")
@@ -44,6 +45,8 @@ def run_row(run_dir: Path) -> dict[str, Any]:
         "commit": info.get("git_commit", ""),
         "train_minutes": round(trained.get("train", {}).get("train_runtime", 0) / 60, 1),
         "eval_loss": trained.get("eval", {}).get("eval_loss"),
+        # Written by guard/tracking.py when the run logged to W&B.
+        "wandb": _read_json(run_dir / WANDB_RUN_FILE).get("url") or "",
     }
     predictions = run_dir / "predictions_validation.jsonl"
     if predictions.exists():
