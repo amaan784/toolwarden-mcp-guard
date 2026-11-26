@@ -122,7 +122,8 @@ Off by default. With `--set train.report_to=wandb` (and `pip install -e ".[track
 - after `guard.predict`, that split's precision, recall, F1, FPR, AUROC and threshold in
   the run summary (`validation/f1`, ...), so the W&B runs table is the results sheet.
 
-Only configs and metrics are sent: no data, predictions or weights (MCPTox text must not
+The team's runs are in the private project [`toolwarden`](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden); each run's link is
+also in the last table of [results.md](results.md). Only configs and metrics are sent: no data, predictions or weights (MCPTox text must not
 be redistributed), so keep the project private. `WANDB_PROJECT` sets the project
 (default `toolwarden`); `WANDB_MODE=offline` logs locally without an account.
 
@@ -174,6 +175,35 @@ moved. The benchmark refuses to time a model that is not on CUDA and records the
 `device` in its output. `--steps` must be at least 1 (step 0 is an untimed warm-up).
 `GuardScorer` uses the same placement, so the proxy and latency runs score every
 backbone on the GPU.
+
+## Analysis (validation; CPU only)
+
+| Command | What it does |
+|---|---|
+| `python -m guard.tune --run-dir <run> [...] [--results-dir <dir>]` | threshold per run: highest validation recall at FPR ≤ 5% (`--max-fpr`), lower FPR on a tie, placed mid-gap between scores; writes `<run>/threshold.json` (+ tuned results CSVs) |
+| `python -m guard.results_sheet --runs-dir <output_dir> --out sheet.csv` | one row per run (config, commit, time, metrics at 0.5 and tuned) + `sheet_seeds.csv` with mean/std over seeds |
+| `python -m guard.length baseline --data <guard_descriptions.jsonl> --results-csv length_only.csv` | Member A's length-only baseline (logistic regression on length), in the results layout |
+| `python -m guard.length bins --data <guard_descriptions.jsonl> --results <csv> [...]` | recall on malicious / FPR on benign per length bin (< 100, < 300, ≥ 300 characters) |
+| `python -m guard.significance --a <guard.csv> --b <baseline.csv> [...]` | McNemar's exact test on the rows only one defense gets right (Dec 3) |
+| `--set data.length_balance=true` in `guard.train` | oversample the rarer label inside each length bin of the training rows (cap `data.length_balance_cap`, 3x) |
+
+All of them refuse the test split unless told otherwise (`--split test --allow-test` for
+`guard.length`; `guard.tune` only reads validation predictions).
+
+## Running on Modal
+
+`scripts/modal_app.py` runs the same commands on a Modal GPU (see its docstring):
+
+```bash
+python -m modal run scripts/modal_app.py --steps qwen3-0.6b-content,tune,length,sheet,compare
+python -m modal run scripts/modal_app.py --steps qwen3-0.6b-content --seeds 1,2
+```
+
+GPU steps: `smoke`, `<model>-content`, `<model>-intent`. CPU steps (no GPU billed):
+`tune`, `length`, `sheet`, `compare`. `GUARD_GPU=L4,A10G` falls back to an A10G when no
+L4 is free; `GUARD_WANDB=1` logs to W&B through the Modal secret `wandb`. Everything
+lands in the volume `toolwarden-outputs` (`runs/`, `results/`, `results/tables_val*`,
+`results/sheet/`).
 
 ## Tests
 
