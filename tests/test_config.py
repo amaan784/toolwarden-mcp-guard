@@ -51,6 +51,7 @@ def test_parse_overrides_nests_and_types():
         ("model.kind=seq2seq", "model.kind"),
         ("model.bogus=1", "unknown keys"),
         ("lora.r=0", "lora.r"),
+        ("train.report_to=tensorboard", "report_to"),
     ],
 )
 def test_invalid_overrides_are_rejected(override, message):

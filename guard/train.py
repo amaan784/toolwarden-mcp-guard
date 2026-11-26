@@ -22,6 +22,7 @@ import argparse
 import json
 import logging
 import math
+import os
 import subprocess
 import time
 from pathlib import Path
@@ -30,6 +31,7 @@ from typing import Any
 import yaml
 
 from guard import data as guard_data
+from guard import tracking
 from guard.config import GuardConfig, load_config, set_seed
 from guard.modeling import ADAPTER_DIR, MODEL_DIR, load_for_training, resolve_dtype
 
@@ -38,6 +40,9 @@ DRIVE_ROOT = Path("/content/drive")
 
 
 def git_commit() -> str:
+    # Runners that copy the code without .git pass the version in (scripts/modal_app.py).
+    if os.environ.get("GUARD_GIT_COMMIT"):
+        return os.environ["GUARD_GIT_COMMIT"]
     try:
         out = subprocess.run(
             ["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True, timeout=10
@@ -112,7 +117,7 @@ def _common_args(cfg: GuardConfig, run_dir: Path, n_train: int) -> dict[str, Any
         "data_seed": cfg.seed,
         "bf16": dtype == torch.bfloat16,
         "fp16": dtype == torch.float16,
-        "report_to": "none",
+        "report_to": t.report_to,
     }
 
 
@@ -194,6 +199,7 @@ def train(cfg: GuardConfig) -> Path:
 
     run_dir = prepare_run_dir(cfg)
     write_run_metadata(cfg, run_dir, summaries)
+    tracking.start(cfg, run_dir)
 
     model, tokenizer = load_for_training(cfg)
     build = build_causal_trainer if cfg.model.kind == "causal" else build_classifier_trainer
@@ -203,6 +209,7 @@ def train(cfg: GuardConfig) -> Path:
     metrics = {"train": result.metrics, "eval": trainer.evaluate()}
     (run_dir / "train_metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     target = save_final(cfg, trainer, tokenizer, run_dir)
+    tracking.finish(cfg)
     log.info("saved %s; next: python -m guard.predict --run-dir %s", target, run_dir)
     return run_dir
 

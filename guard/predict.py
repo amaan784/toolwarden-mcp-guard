@@ -27,9 +27,11 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from sklearn.metrics import roc_auc_score
 
 from data.schema import ToolRow
 from guard import data as guard_data
+from guard import tracking
 from guard.config import GuardConfig, config_from_dict
 
 DEFAULT_THRESHOLD = 0.5  # placeholder until thresholds are tuned on validation (Dec 3)
@@ -78,6 +80,7 @@ def sanity_summary(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
     tp, fp, tn, fn = (counts[k] for k in ("tp", "fp", "tn", "fn"))
     precision = tp / (tp + fp) if tp + fp else 0.0
     recall = tp / (tp + fn) if tp + fn else 0.0
+    labels = [int(r["label"] == "malicious") for r in records]
     return {
         "n": len(records),
         "accuracy": (tp + tn) / max(1, len(records)),
@@ -85,6 +88,12 @@ def sanity_summary(records: Sequence[dict[str, Any]]) -> dict[str, Any]:
         "recall": recall,
         "f1": 2 * precision * recall / (precision + recall) if precision + recall else 0.0,
         "fpr": fp / (fp + tn) if fp + tn else 0.0,
+        # Threshold-free; only defined when both classes are present.
+        "auroc": (
+            float(roc_auc_score(labels, [r["score"] for r in records]))
+            if 0 < sum(labels) < len(labels)
+            else None
+        ),
         **counts,
     }
 
@@ -210,8 +219,12 @@ def main(argv: list[str] | None = None) -> None:
             writer.writeheader()
             writer.writerows(results_rows(records, args.name or scorer.cfg.run_name))
         print(f"wrote {results} for baselines/metrics.py")
+    summary = sanity_summary(records)
     print(f"quick check at threshold {args.threshold} (full table: baselines/metrics.py):")
-    print(json.dumps(sanity_summary(records), indent=2))
+    print(json.dumps(summary, indent=2))
+    tracking.log_split_metrics(
+        scorer.cfg, Path(args.run_dir), args.split, {**summary, "threshold": args.threshold}
+    )
 
 
 if __name__ == "__main__":
