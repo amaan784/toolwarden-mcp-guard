@@ -34,16 +34,16 @@ are still to come.
 
 ## Repository
 
-| Path | Contents | Owner |
-|---|---|---|
-| `data/` | shared row schema, MCPTox parsers, registry collection, server-level splits | Daniyah |
-| `baselines/` | regex, PromptGuard 2, local and API judges, metrics with bootstrap CIs | Ian |
-| `guard/` | input formats, training, scoring, threshold tuning, analysis | Amaan |
-| `configs/` | guard run configs: 3 backbones × 2 input formats | Amaan |
-| `scripts/`, `notebooks/` | Modal GPU runner, results page generator, Colab notebook | Amaan |
-| `proxy/`, `report/` | MCP proxy demo, final report (in progress) | Ian, all |
-| `docs/` | design and how-to docs ([index](docs/README.md)) | all |
-| `tests/` | CPU-only unit tests | all |
+| Path | Contents |
+|---|---|
+| `data/` | shared row schema, MCPTox parsers, registry collection, server-level splits |
+| `baselines/` | regex, PromptGuard 2, local and API judges, metrics with bootstrap CIs |
+| `guard/` | input formats, training, scoring, threshold tuning, analysis |
+| `configs/` | guard run configs: 3 backbones × 2 input formats |
+| `scripts/`, `notebooks/` | Modal GPU runner, results page generator, Colab notebook |
+| `proxy/`, `report/` | MCP proxy demo and final report (in progress) |
+| `docs/` | design and how-to docs ([index](docs/README.md)) |
+| `tests/` | CPU-only unit tests |
 
 ## Quick start
 
@@ -53,7 +53,7 @@ pip install -e ".[train,gpu]"    # guard training on a CUDA GPU
 pytest
 ```
 
-Train and score a guard (needs Member A's processed files in `data/processed/`):
+Train and score a guard (needs the processed dataset files in `data/processed/`):
 
 ```bash
 python -m data.build_guard_data --processed-dir data/processed
@@ -78,3 +78,17 @@ or in Colab ([notebook](notebooks/colab_qlora_smoke.ipynb)). Details:
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+## Citation
+
+If you use ToolWarden, please cite it:
+
+```bibtex
+@misc{toolwarden2026,
+  title        = {{ToolWarden}: An Intent-Aware Guard Against {MCP} Tool Poisoning},
+  author       = {Abondo, Ian-Frederick Quann and Sheikh, Amaan and Taimur, Daniyah},
+  year         = {2026},
+  howpublished = {\url{https://github.com/amaan784/toolwarden-mcp-guard}},
+  note         = {Final project, LLM-based GenAI Systems course}
+}
+```
