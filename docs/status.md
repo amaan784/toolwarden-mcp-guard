@@ -22,47 +22,16 @@ Every run logs to the private W&B project `toolwarden`. All numbers below are on
 | Dec 3 | Final test evaluation, 3 seeds, bootstrap CIs, McNemar | code ready: `guard/significance.py` + `baselines/metrics.py` |
 | — | Member A's length checks | ✅ length-only baseline, length bins (below); length-balanced training ready (`data.length_balance`) |
 
-## Content-only results (validation, seed 42, threshold 0.5)
+## Results
 
-From `baselines/metrics.py` on the same 266 rows for every defense; 95% bootstrap CIs.
+Full tables (generated from the run outputs, every defense on the same rows, with CIs,
+seeds, tuned thresholds, attack types and length bins): **[results.md](results.md)**.
 
-| Defense | Precision | Recall | F1 [95% CI] | FPR | AUROC | Training |
-|---|---|---|---|---|---|---|
-| Regex | 0.941 | 0.216 | 0.352 [0.235, 0.474] | 0.5% | 0.607 | — |
-| PromptGuard 2 | 0.000 | 0.000 | 0.000 | 0.5% | 0.658 | — |
-| Length only (Member A's check) | 0.448 | 0.811 | 0.577 | 38.5% | 0.691 | — |
-| Local judge (Qwen3-8B) | 0.909 | 0.676 | 0.775 [0.695, 0.848] | 2.6% | 0.826 | — |
-| API judge (Claude Haiku) | 0.961 | 1.000 | 0.980 [0.961, 1.000] | 1.6% | 0.997 | — |
-| **ModernBERT-base** | 0.974 | 1.000 | **0.987** [0.967, 1.000] | 1.0% | 1.000 | 0.9 min |
-| **Qwen3-0.6B (QLoRA)** | 0.974 | 1.000 | **0.987** [0.967, 1.000] | 1.0% | 1.000 | 5.2 min |
-| **Qwen3-1.7B (QLoRA)** | 0.986 | 0.986 | **0.986** | 0.5% | 1.000 | 7.5 min |
-
-Training times on an A10G (no L4 was free). All three guards are well above the local
-judge (no CI overlap) and level with the API judge (overlapping CIs). On the 12 explicit
-attacks, where the local judge catches 25%, the guards catch all 12.
-
-## Length bins (validation): recall on malicious / FPR on benign
-
-| Defense | short < 100 (5 / 104) | medium 100–300 (56 / 50) | long ≥ 300 (13 / 38) |
-|---|---|---|---|
-| Length only | 0.20 / 6.7% | 0.82 / 58% | 1.00 / 100% |
-| Local judge | 1.00 / 0% | 0.57 / 8% | 1.00 / 2.6% |
-| API judge | 1.00 / 0% | 1.00 / 4% | 1.00 / 2.6% |
-| ModernBERT | 1.00 / 0% | 1.00 / 4% | 1.00 / 0% |
-| Qwen3-0.6B | 1.00 / 0% | 1.00 / 4% | 1.00 / 0% |
-| Qwen3-1.7B | 1.00 / 0% | 0.98 / 2% | 1.00 / 0% |
-
-(counts in brackets: malicious / benign rows per bin). The guards do not follow length:
-they flag none of the 38 long benign descriptions, where the length-only model flags all
-of them, and catch all 5 short attacks. Only 5 short attacks exist before the
-hand-written stealthy test set, so the short-bin recall is weak evidence on its own.
-
-## Thresholds (validation, FPR ≤ 5%)
-
-First pass (Nov 26): Qwen3-0.6B and Qwen3-1.7B reach recall 1.000 at FPR 0.5% (F1 0.993),
-ModernBERT recall 1.000 at FPR 1.0% (F1 0.987). The tuning rule was then changed to put
-the threshold mid-gap between scores (same decisions, more margin), and the thresholds are
-being re-tuned with the seed runs.
+In short (validation, seed 42, threshold 0.5): all three guards reach F1 ≈ 0.987
+(ModernBERT 0.987, Qwen3-0.6B 0.987, Qwen3-1.7B 0.986) at FPR 0.5–1.0%, against 0.775 for
+the local judge (the main comparison, no CI overlap) and 0.980 for the API judge
+(overlapping CIs). They catch all 12 explicit attacks (local judge: 3), and they do not
+follow description length: no long benign description flagged, all short attacks caught.
 
 ## Benchmark results (Nov 3 task, run Nov 16)
 

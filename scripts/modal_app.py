@@ -19,6 +19,7 @@ is git-ignored but read from your disk), so uncommitted changes run too. Runs, r
 tables go to the Modal volume `toolwarden-outputs`, which persists between runs:
 
     modal volume ls toolwarden-outputs
+    mkdir modal-outputs   # the download needs an existing folder
     modal volume get toolwarden-outputs results ./modal-outputs
     modal volume get toolwarden-outputs runs/qwen3-0.6b-content-v1 ./modal-outputs
 
