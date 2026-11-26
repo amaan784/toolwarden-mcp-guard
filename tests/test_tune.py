@@ -67,3 +67,19 @@ def test_saturated_scores_get_a_threshold_with_margin():
     choice = pick_threshold(rows, max_fpr=0.05)
     assert choice["metrics"]["recall"] == 1.0 and choice["metrics"]["fpr"] == 0.0
     assert choice["threshold"] == pytest.approx((0.3 + 0.9998) / 2)
+
+
+def test_f1_objective_does_not_chase_one_hard_attack():
+    # One attack scores 0.3; catching it costs the 2 benign rows at 0.4 and 0.5 (FPR 5%,
+    # still allowed). The recall rule takes that trade, the F1 rule does not.
+    rows = records([("benign", 0.001 + i / 1e5) for i in range(38)]
+                   + [("benign", 0.4), ("benign", 0.5), ("malicious", 0.3)]
+                   + [("malicious", 0.95 + i / 1000) for i in range(9)])
+    by_recall = pick_threshold(rows, 0.05, "recall")
+    by_f1 = pick_threshold(rows, 0.05, "f1")
+    assert (by_recall["metrics"]["recall"], by_recall["metrics"]["fpr"]) == (1.0, 0.05)
+    assert (by_f1["metrics"]["recall"], by_f1["metrics"]["fpr"]) == (0.9, 0.0)
+    assert by_f1["metrics"]["f1"] > by_recall["metrics"]["f1"]
+    assert by_f1["objective"] == "f1" and 0.5 < by_f1["threshold"] < 0.95
+    with pytest.raises(ValueError, match="objective"):
+        pick_threshold(rows, 0.05, "precision")
