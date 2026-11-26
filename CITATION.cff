@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+message: "If you use ToolWarden, please cite it as below."
+type: software
+title: "ToolWarden: An Intent-Aware Guard Against MCP Tool Poisoning"
+abstract: >-
+  A small fine-tuned guard that flags malicious MCP tool descriptions and, in its
+  intent-aware mode, checks whether a proposed tool call fits the user's request.
+  Final project for the LLM-based GenAI Systems course.
+authors:
+  - given-names: Ian-Frederick Quann
+    family-names: Abondo
+  - given-names: Amaan
+    family-names: Sheikh
+  - given-names: Daniyah
+    family-names: Taimur
+repository-code: "https://github.com/amaan784/toolwarden-mcp-guard"
+license: MIT
+version: 0.1.0
+keywords:
+  - MCP
+  - tool poisoning
+  - LLM security
+  - guard model
+  - QLoRA
