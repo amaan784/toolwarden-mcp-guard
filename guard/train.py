@@ -33,6 +33,7 @@ import yaml
 from guard import data as guard_data
 from guard import tracking
 from guard.config import GuardConfig, load_config, set_seed
+from guard.length import balance_by_length
 from guard.modeling import ADAPTER_DIR, MODEL_DIR, load_for_training, resolve_dtype
 
 log = logging.getLogger("guard.train")
@@ -191,6 +192,10 @@ def train(cfg: GuardConfig) -> Path:
     eval_rows = guard_data.select(rows, cfg.data.eval_split, cfg.data.format)
     if cfg.data.max_eval_rows:
         eval_rows = eval_rows[: cfg.data.max_eval_rows]
+    if cfg.data.length_balance:
+        before = len(train_rows)
+        train_rows = balance_by_length(train_rows, cap=cfg.data.length_balance_cap, seed=cfg.seed)
+        log.info("length balance: %d -> %d training rows", before, len(train_rows))
     summaries = {
         cfg.data.train_split: guard_data.summarize(train_rows),
         cfg.data.eval_split: guard_data.summarize(eval_rows),

@@ -73,6 +73,10 @@ class DataSettings:
     train_split: str = "train"
     eval_split: str = "validation"
     max_eval_rows: int | None = None
+    # Oversample the rarer label within each length bin of the training rows (guard/length.py),
+    # so description length carries less label signal. Capped at length_balance_cap times.
+    length_balance: bool = False
+    length_balance_cap: float = 3.0
 
 
 @dataclass
