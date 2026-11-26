@@ -161,11 +161,13 @@ def analysis(step: str, env: dict[str, str]) -> None:
     """CPU-only analysis over everything in the outputs volume (validation only)."""
     runs, results = Path(OUT) / "runs", Path(OUT) / "results"
     results.mkdir(parents=True, exist_ok=True)
-    if step == "tune":  # thresholds with validation FPR <= 5%, per run
+    if step == "tune":  # thresholds with validation FPR <= 5%, per run, by both rules
         scored = sorted(str(p.parent) for p in runs.glob("*/predictions_validation.jsonl")
                         if not p.parent.name.startswith("smoke"))
         _run(["python", "-m", "guard.tune", "--run-dir", *scored,
               "--results-dir", str(results / "tuned")], env, results / "thresholds.txt")
+        _run(["python", "-m", "guard.tune", "--objective", "f1", "--run-dir", *scored,
+              "--results-dir", str(results / "tuned_f1")], env, results / "thresholds_f1.txt")
     elif step == "length":  # Member A's length checks: length-only baseline + length bins
         data = f"{OUT}/data/guard_descriptions.jsonl"
         _run(["python", "-m", "guard.length", "baseline", "--data", data,
@@ -183,6 +185,8 @@ def analysis(step: str, env: dict[str, str]) -> None:
         _metrics_table(results, results / "tables_val", env)
         if (results / "tuned").exists():
             _metrics_table(results / "tuned", results / "tables_val_tuned", env)
+        if (results / "tuned_f1").exists():
+            _metrics_table(results / "tuned_f1", results / "tables_val_tuned_f1", env)
     else:
         raise ValueError(f"unknown analysis step {step!r}; expected one of {ANALYSIS}")
 

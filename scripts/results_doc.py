@@ -7,6 +7,7 @@
 Reads what the Modal runner's CPU steps write into `results/`:
   tables_val/overall_val.csv, tables_val/by_attack_type_val.csv   (compare, threshold 0.5)
   tables_val_tuned/overall_val.csv                                (compare, tuned thresholds)
+  tables_val_tuned_f1/overall_val.csv                             (compare, F1-tuned thresholds)
   sheet/results_sheet.csv, sheet/results_sheet_seeds.csv          (sheet)
   length_bins.md                                                  (length)
 Missing pieces are skipped with a note, so the page can be rebuilt after any run.
@@ -52,8 +53,13 @@ def with_ci(row: dict[str, str], metric: str) -> str:
     return f"{num(row[metric])} [{num(lo)}, {num(hi)}]"
 
 
+def base_name(name: str) -> str:
+    """Run name without the tuned-results suffix (`-tuned`, `-tuned-f1`)."""
+    return re.sub(r"-tuned(-f1)?$", "", name)
+
+
 def label(name: str) -> str:
-    return BASELINES.get(name, f"**{name.removesuffix('-tuned')}**")
+    return BASELINES.get(name, f"**{base_name(name)}**")
 
 
 def order(rows: list[dict[str, str]]) -> list[dict[str, str]]:
@@ -66,7 +72,7 @@ def overall_table(rows: list[dict[str, str]], keep_seeds: bool = False) -> list[
     lines = ["| Defense | Precision | Recall | F1 [95% CI] | FPR [95% CI] | AUROC |",
              "|---|---|---|---|---|---|"]
     for r in order(rows):
-        if not keep_seeds and SEED_SUFFIX.search(r["baseline"].removesuffix("-tuned")):
+        if not keep_seeds and SEED_SUFFIX.search(base_name(r["baseline"])):
             continue
         lines.append(f"| {label(r['baseline'])} | {num(r['precision'])} | {num(r['recall'])} | "
                      f"{with_ci(r, 'f1')} | {with_ci(r, 'fpr')} | {num(r['auroc'])} |")
@@ -183,6 +189,15 @@ def build(results: Path) -> str:
             ""]
     out += overall_table(tuned) if tuned else ["_Not available yet (run `tune`, then `compare`)._"]
     out.append("")
+
+    tuned_f1 = read_csv(results / "tables_val_tuned_f1" / "overall_val.csv")
+    if tuned_f1:
+        out += ["### Alternative rule: highest F1 at FPR ≤ 5%", "",
+                "The recall rule above can lower a threshold to near zero to catch one hard "
+                "attack, at the cost of extra false positives. This table uses "
+                "`guard.tune --objective f1` instead; the team picks one rule before Dec 3.", ""]
+        out += overall_table(tuned_f1)
+        out.append("")
 
     seeds = read_csv(results / "sheet" / "results_sheet_seeds.csv")
     out += ["## Seeds (mean ± standard deviation)", ""]
