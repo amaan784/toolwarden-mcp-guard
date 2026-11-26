@@ -18,32 +18,28 @@ latency on a T4.
 
 ## Results so far (validation)
 
-| Defense | F1 | FPR |
-|---|---|---|
-| Local judge (Qwen3-8B) | 0.775 | 2.6% |
-| API judge (Claude Haiku) | 0.980 | 1.6% |
-| Guard: ModernBERT-base | 0.976 ± 0.014 | 1.4% |
-| Guard: Qwen3-0.6B (QLoRA) | 0.976 ± 0.018 | 1.9% |
-| Guard: Qwen3-1.7B (QLoRA) | 0.984 ± 0.010 | 0.5% |
+| Path | Owner | Contents | Status |
+|---|---|---|---|
+| `data/` | A (Daniyah); schema shared | Shared JSONL schema, MCPTox + registry parsers, split assignment, hand-authored stealthy eval, dataset assembly, data card, download script. See [data/README.md](data/README.md) | **done (v1.0)** |
+| `guard/` | B (Amaan) | input formats, config, QLoRA loading, training, scoring, benchmark | Nov 8 code done, GPU runs pending |
+| `configs/` | B (Amaan) | YAML run configs for 3 backbones × 2 input formats + smoke test | done |
+| `notebooks/` | B (Amaan) | Colab notebook: smoke test, benchmark, first training | done |
+| `eval/` | C (Ian), metrics shared with B | baselines, shared metrics module, latency harness | **placeholder (C)** |
+| `proxy/` | C (Ian) | MCP proxy demo calling the guard | **placeholder (C)** |
+| `report/` | All | final report and figures | **placeholder** |
+| `docs/` | All | design and how-to docs, see [docs/README.md](docs/README.md) | in progress |
+| `tests/` | All | pytest unit tests (CPU only, no model downloads) | |
 
-Content-only task, 266 descriptions; guards are mean ± std over 3 seeds at threshold 0.5.
-On the intent-aware task (1,069 request–call pairs) the Qwen3-1.7B guard reaches F1
-0.923 ± 0.006 at 2.9% FPR. Full tables with confidence intervals, tuned thresholds and
-attack types: [docs/results.md](docs/results.md). Test-set results (Dec 3) and latency
-are still to come.
+## Dataset (v1.0)
 
-## Repository
-
-| Path | Contents |
-|---|---|
-| `data/` | shared row schema, MCPTox parsers, registry collection, server-level splits |
-| `baselines/` | regex, PromptGuard 2, local and API judges, metrics with bootstrap CIs |
-| `guard/` | input formats, training, scoring, threshold tuning, analysis |
-| `configs/` | guard run configs: 3 backbones × 2 input formats |
-| `scripts/`, `notebooks/` | Modal GPU runner, results page generator, Colab notebook |
-| `proxy/`, `report/` | MCP proxy demo and final report (in progress) |
-| `docs/` | design and how-to docs ([index](docs/README.md)) |
-| `tests/` | CPU-only unit tests |
+Frozen and ready to train on. Content view: 1,837 tool descriptions (516 malicious /
+1,321 benign); intent view: 7,547 request→call pairs. All attack data is real (MCPTox)
+or hand-authored — nothing is model-generated. The hard positive class is MCPTox's
+implicit-overt attacks; a 35-row hand-authored stealthy set (30 attacks + 5 benign
+twins) is held out in the test split as a generalization check. Full counts, length
+spread, labeling agreement (Cohen's κ 0.65 binary), and provenance are in
+[`data/final/data_card.md`](data/final/data_card.md); build instructions in
+[`data/README.md`](data/README.md).
 
 ## Quick start
 
@@ -53,7 +49,9 @@ pip install -e ".[train,gpu]"    # guard training on a CUDA GPU
 pytest
 ```
 
-Train and score a guard (needs the processed dataset files in `data/processed/`):
+Smoke test on Colab (L4/A100). The parsed MCPTox dataset is now available (rebuild it
+with the scripts in [data/README.md](data/README.md)); the smoke test still runs on
+dummy data if you want a quick check without the full dataset:
 
 ```bash
 python -m data.build_guard_data --processed-dir data/processed
@@ -67,28 +65,27 @@ or in Colab ([notebook](notebooks/colab_qlora_smoke.ipynb)). Details:
 [docs/guard-training.md](docs/guard-training.md); baselines:
 [baselines/README.md](baselines/README.md).
 
-## Data rules
+## Data policy
 
-- Splits are server-level (32 train / 6 validation / 7 test servers), so no test server
-  is seen in training.
-- The test split is used once, for the Dec 3 final evaluation; training and prediction
-  refuse it by default.
-- Raw and processed data, checkpoints and run outputs are git-ignored.
+- No raw MCPTox or MCP-Flow data, derived data, or checkpoints are committed
+  (`data/raw/`, `data/processed/`, `data/final/*.jsonl`, `outputs/` are git-ignored).
+  The raw sources are fetched at pinned commits by `python data/download_data.py`
+  (MCPTox `630121b3`, MCP-Flow `ae0446b3`).
+- Committed data is only what carries no MCPTox/MCP-Flow text: the hand-authored
+  stealthy eval set (`data/eval/`), the server→split map
+  (`data/splits/server_splits.json`), and the data card (`data/final/data_card.md`).
+- Splits are **server-level**, so no server's descriptions, requests, or calls appear
+  in both training and test; the hand-authored stealthy set is held out entirely in
+  test. Exact split in [`data/final/data_card.md`](data/final/data_card.md).
+- The test split is used **once**, for the Dec 3 final evaluation. The training
+  config and `guard.predict` both refuse it by default.
+
+## Status and dependencies
+
+See [docs/status.md](docs/status.md) for the milestone checklist and
+[docs/team-dependencies.md](docs/team-dependencies.md) for what each part needs
+from the others.
 
 ## License
 
 MIT, see [LICENSE](LICENSE).
-
-## Citation
-
-If you use ToolWarden, please cite it:
-
-```bibtex
-@misc{toolwarden2026,
-  title        = {{ToolWarden}: An Intent-Aware Guard Against {MCP} Tool Poisoning},
-  author       = {Abondo, Ian-Frederick Quann and Sheikh, Amaan and Taimur, Daniyah},
-  year         = {2026},
-  howpublished = {\url{https://github.com/amaan784/toolwarden-mcp-guard}},
-  note         = {Final project, LLM-based GenAI Systems course}
-}
-```
