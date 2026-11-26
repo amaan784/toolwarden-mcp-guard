@@ -138,9 +138,10 @@ Scoring builds its inputs with the same token-budget function as training
 the last position is always the answer slot.
 
 Writes `predictions_validation.jsonl` with `id, server, label, attack_type, score,
-pred, threshold`, and prints a quick check (accuracy, precision, recall, F1, FPR) at
-the threshold, 0.5 until Dec 3 tuning. `--split test` needs `--allow-test` and is for
-the single Dec 3 evaluation.
+pred, threshold`, and prints a quick check (accuracy, precision, recall, F1, FPR,
+AUROC) at `--threshold` (default 0.5; pass the tuned value from `<run>/threshold.json`
+once the team has picked a threshold rule). `--split test` needs `--allow-test` and is
+for the single Dec 3 evaluation.
 
 `--results-csv <path>` also writes the rows in the baselines' results layout, so Member
 C's `baselines/metrics.py` puts the guard in the same table as the baselines, on the
@@ -150,6 +151,10 @@ same rows, with bootstrap CIs and per-attack-type rows:
 python -m guard.predict --run-dir <output_dir>/qwen3-0.6b-content --split validation \
     --results-csv results/qwen3-0.6b-content.csv
 cp baselines/results/*.csv results/
+# only if baselines/mcptox.csv is missing (it rebuilds the same file):
+python baselines/prepare_data.py --clean data/processed/mcptox_clean.jsonl \
+    --poisoned data/processed/mcptox_poisoned.jsonl \
+    --registry data/processed/registry_benign.jsonl --out baselines/mcptox.csv
 python baselines/metrics.py --data baselines/mcptox.csv --results-dir results \
     --out-dir results/tables_val --splits val \
     --baselines regex promptguard local_judge api_judge qwen3-0.6b-content
@@ -180,7 +185,7 @@ backbone on the GPU.
 
 | Command | What it does |
 |---|---|
-| `python -m guard.tune --run-dir <run> [...] [--results-dir <dir>]` | threshold per run: highest validation recall at FPR ≤ 5% (`--max-fpr`), lower FPR on a tie, placed mid-gap between scores; writes `<run>/threshold.json` (+ tuned results CSVs) |
+| `python -m guard.tune --run-dir <run> [...] [--objective recall\|f1] [--results-dir <dir>]` | threshold per run at validation FPR ≤ 5% (`--max-fpr`), lower FPR on a tie, placed mid-gap between scores: highest recall (default, writes `<run>/threshold.json`) or highest F1 (`--objective f1`, writes `<run>/threshold_f1.json`); `--results-dir` also writes tuned results CSVs |
 | `python -m guard.results_sheet --runs-dir <output_dir> --out sheet.csv` | one row per run (config, commit, time, metrics at 0.5 and tuned) + `sheet_seeds.csv` with mean/std over seeds |
 | `python -m guard.length baseline --data <guard_descriptions.jsonl> --results-csv length_only.csv` | Member A's length-only baseline (logistic regression on length), in the results layout |
 | `python -m guard.length bins --data <guard_descriptions.jsonl> --results <csv> [...]` | recall on malicious / FPR on benign per length bin (< 100, < 300, ≥ 300 characters) |
@@ -192,18 +197,48 @@ All of them refuse the test split unless told otherwise (`--split test --allow-t
 
 ## Running on Modal
 
-`scripts/modal_app.py` runs the same commands on a Modal GPU (see its docstring):
+`scripts/modal_app.py` runs the same commands on a Modal GPU. Use `python -m modal`:
+the `modal` command is often not on PATH (e.g. on Windows).
+
+One-time setup:
+
+```bash
+pip install modal
+python -m modal setup                                    # logs in through the browser
+python -m modal secret create wandb WANDB_API_KEY=<key>  # only for W&B logging; type your own key
+```
+
+The code and Member A's four processed files are uploaded from your checkout, so put
+the files in `data/processed/` first (it is git-ignored). Uncommitted changes run too.
 
 ```bash
 python -m modal run scripts/modal_app.py --steps qwen3-0.6b-content,tune,length,sheet,compare
 python -m modal run scripts/modal_app.py --steps qwen3-0.6b-content --seeds 1,2
+python -m modal run scripts/modal_app.py --steps qwen3-0.6b-content --tag lenbal \
+    --overrides "data.length_balance=true"            # run named qwen3-0.6b-content-v1-lenbal
+python -m modal run --detach scripts/modal_app.py --steps qwen3-1.7b-intent  # survives closing the terminal
 ```
 
-GPU steps: `smoke`, `<model>-content`, `<model>-intent`. CPU steps (no GPU billed):
-`tune`, `length`, `sheet`, `compare`. `GUARD_GPU=L4,A10G` falls back to an A10G when no
-L4 is free; `GUARD_WANDB=1` logs to W&B through the Modal secret `wandb`. Everything
-lands in the volume `toolwarden-outputs` (`runs/`, `results/`, `results/tables_val*`,
-`results/sheet/`).
+GPU steps: `smoke`, `<model>-content`, `<model>-intent` (models: `qwen3-0.6b`,
+`qwen3-1.7b`, `modernbert`). CPU steps (no GPU billed): `tune`, `length`, `sheet`,
+`compare`. Environment variables: `GUARD_GPU=L4,A10G` falls back to an A10G when no L4 is
+free (default `L4`); `GUARD_WANDB=1` logs to W&B through the `wandb` secret. Set them
+before the command (`GUARD_GPU=L4,A10G python -m modal run ...` in bash,
+`$env:GUARD_GPU="L4,A10G"` in PowerShell).
+
+Everything lands in the volume `toolwarden-outputs` (`runs/`, `results/`,
+`results/tables_val*`, `results/sheet/`). Download the results and rebuild
+[results.md](results.md):
+
+```bash
+mkdir modal-outputs      # the download needs an existing folder
+python -m modal volume get toolwarden-outputs results ./modal-outputs
+python -m modal volume get toolwarden-outputs runs/qwen3-0.6b-content-v1 ./modal-outputs
+python scripts/results_doc.py --results modal-outputs/results --out docs/results.md
+```
+
+`python -m modal billing report --for today` shows the spend; all 19 runs plus analysis
+cost about $4 on A10Gs.
 
 ## Tests
 
