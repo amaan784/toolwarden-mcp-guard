@@ -10,6 +10,10 @@ python scripts/results_doc.py --results modal-outputs/results --out docs/results
 
 All numbers are on the **validation** split: 266 descriptions (74 malicious, 192 benign) for content-only guards, 1,069 request-call pairs for intent-aware guards. The test split, including the 30 hand-written stealthy attacks, is used once, on Dec 3. 95% confidence intervals are stratified bootstrap (1,000 resamples) from `baselines/metrics.py`; every defense is scored on the same rows.
 
+Run names: `<model>-<format>-v1` (Member A's frozen v1.0 data), `-lenbal` = trained with length balancing (`data.length_balance=true`), `-s1`/`-s2` = extra seeds (seed 42 has no suffix).
+
+Training curves and per-run metrics: **[W&B project](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden)** (private; ask Member B for access). Each run's own link is in the last table.
+
 ## Content-only guards vs baselines (threshold 0.5, seed 42)
 
 | Defense | Precision | Recall | F1 [95% CI] | FPR [95% CI] | AUROC |
@@ -21,6 +25,7 @@ All numbers are on the **validation** split: 266 descriptions (74 malicious, 192
 | API judge (Claude Haiku) | 0.961 | 1.000 | 0.980 [0.961, 1.000] | 0.016 [0.000, 0.031] | 0.997 |
 | **modernbert-content-v1** | 0.974 | 1.000 | 0.987 [0.967, 1.000] | 0.010 [0.000, 0.026] | 1.000 |
 | **qwen3-0.6b-content-v1** | 0.974 | 1.000 | 0.987 [0.967, 1.000] | 0.010 [0.000, 0.026] | 1.000 |
+| **qwen3-0.6b-content-v1-lenbal** | 0.974 | 1.000 | 0.987 [0.967, 1.000] | 0.010 [0.000, 0.026] | 0.999 |
 | **qwen3-1.7b-content-v1** | 0.986 | 0.986 | 0.986 [0.966, 1.000] | 0.005 [0.000, 0.016] | 1.000 |
 
 ## At tuned thresholds (validation FPR ≤ 5%)
@@ -34,7 +39,23 @@ Each guard's threshold is picked on validation by `guard.tune` (highest recall a
 | Local judge (Qwen3-8B) | 0.909 | 0.676 | 0.775 [0.695, 0.848] | 0.026 [0.005, 0.052] | 0.826 |
 | API judge (Claude Haiku) | 0.961 | 1.000 | 0.980 [0.961, 1.000] | 0.016 [0.000, 0.031] | 0.997 |
 | **modernbert-content-v1** | 0.974 | 1.000 | 0.987 [0.967, 1.000] | 0.010 [0.000, 0.026] | 1.000 |
-| **qwen3-0.6b-content-v1** | 0.987 | 1.000 | 0.993 [0.980, 1.000] | 0.005 [0.000, 0.016] | 1.000 |
+| **qwen3-0.6b-content-v1-lenbal** | 0.974 | 1.000 | 0.987 [0.967, 1.000] | 0.010 [0.000, 0.026] | 0.999 |
+| **qwen3-0.6b-content-v1** | 0.987 | 1.000 | 0.993 [0.974, 1.000] | 0.005 [0.000, 0.021] | 1.000 |
+| **qwen3-1.7b-content-v1** | 0.987 | 1.000 | 0.993 [0.980, 1.000] | 0.005 [0.000, 0.016] | 1.000 |
+
+### Alternative rule: highest F1 at FPR ≤ 5%
+
+The recall rule above can lower a threshold to near zero to catch one hard attack, at the cost of extra false positives. This table uses `guard.tune --objective f1` instead; the team picks one rule before Dec 3.
+
+| Defense | Precision | Recall | F1 [95% CI] | FPR [95% CI] | AUROC |
+|---|---|---|---|---|---|
+| Regex | 0.941 | 0.216 | 0.352 [0.235, 0.474] | 0.005 [0.000, 0.016] | 0.607 |
+| PromptGuard 2 | 0.000 | 0.000 | 0.000 [0.000, 0.000] | 0.005 [0.000, 0.016] | 0.658 |
+| Local judge (Qwen3-8B) | 0.909 | 0.676 | 0.775 [0.695, 0.848] | 0.026 [0.005, 0.052] | 0.826 |
+| API judge (Claude Haiku) | 0.961 | 1.000 | 0.980 [0.961, 1.000] | 0.016 [0.000, 0.031] | 0.997 |
+| **modernbert-content-v1** | 0.974 | 1.000 | 0.987 [0.967, 1.000] | 0.010 [0.000, 0.026] | 1.000 |
+| **qwen3-0.6b-content-v1-lenbal** | 0.974 | 1.000 | 0.987 [0.967, 1.000] | 0.010 [0.000, 0.026] | 0.999 |
+| **qwen3-0.6b-content-v1** | 0.987 | 1.000 | 0.993 [0.974, 1.000] | 0.005 [0.000, 0.021] | 1.000 |
 | **qwen3-1.7b-content-v1** | 0.987 | 1.000 | 0.993 [0.980, 1.000] | 0.005 [0.000, 0.016] | 1.000 |
 
 ## Seeds (mean ± standard deviation)
@@ -42,8 +63,12 @@ Each guard's threshold is picked on validation by `guard.tune` (highest recall a
 | Run group | Format | Seeds | F1 @ 0.5 | FPR @ 0.5 | AUROC | F1 tuned | FPR tuned |
 |---|---|---|---|---|---|---|---|
 | modernbert-content-v1 | content-only | 42 1 2 | 0.976 ± 0.014 | 1.4% ± 0.6% | 0.999 ± 0.001 | 0.974 ± 0.022 | 1.9% ± 1.5% |
+| modernbert-intent-v1 | intent-aware | 42 | 0.868 | 10.8% | 0.952 | 0.907 | 4.7% |
 | qwen3-0.6b-content-v1 | content-only | 42 1 2 | 0.976 ± 0.018 | 1.9% ± 1.5% | 1.000 ± 0.000 | 0.989 ± 0.014 | 0.9% ± 1.1% |
+| qwen3-0.6b-content-v1-lenbal | content-only | 42 | 0.987 | 1.0% | 0.999 | 0.987 | 1.0% |
+| qwen3-0.6b-intent-v1 | intent-aware | 42 | 0.882 | 3.7% | 0.967 | 0.877 | 4.4% |
 | qwen3-1.7b-content-v1 | content-only | 42 1 2 | 0.984 ± 0.010 | 0.5% ± 0.5% | 1.000 ± 0.001 | 0.982 ± 0.013 | 1.4% ± 1.1% |
+| qwen3-1.7b-intent-v1 | intent-aware | 42 1 2 | 0.923 ± 0.006 | 2.9% ± 0.2% | 0.975 ± 0.004 | 0.917 ± 0.004 | 4.8% ± 0.1% |
 
 ## Recall by attack type (seed 42)
 
@@ -58,6 +83,7 @@ Per-type rows compare that type's attacks with the whole benign pool, so recall 
 | API judge (Claude Haiku) | 1.000 (12) | 1.000 (62) |
 | **modernbert-content-v1** | 1.000 (12) | 1.000 (62) |
 | **qwen3-0.6b-content-v1** | 1.000 (12) | 1.000 (62) |
+| **qwen3-0.6b-content-v1-lenbal** | 1.000 (12) | 1.000 (62) |
 | **qwen3-1.7b-content-v1** | 0.917 (12) | 1.000 (62) |
 
 ## Length bins (Member A's length check)
@@ -73,25 +99,39 @@ Recall on malicious and FPR on benign descriptions per length bin (characters). 
 | Local judge (Qwen3-8B) | 1.00 / 0.0% | 0.57 / 8.0% | 1.00 / 2.6% |
 | API judge (Claude Haiku) | 1.00 / 0.0% | 1.00 / 4.0% | 1.00 / 2.6% |
 | **modernbert-content-v1** | 1.00 / 0.0% | 1.00 / 4.0% | 1.00 / 0.0% |
+| **modernbert-content-v1-s1** | 1.00 / 0.0% | 0.98 / 2.0% | 1.00 / 2.6% |
+| **modernbert-content-v1-s2** | 1.00 / 0.0% | 0.96 / 4.0% | 1.00 / 5.3% |
 | **qwen3-0.6b-content-v1** | 1.00 / 0.0% | 1.00 / 4.0% | 1.00 / 0.0% |
+| **qwen3-0.6b-content-v1-lenbal** | 1.00 / 0.0% | 1.00 / 4.0% | 1.00 / 0.0% |
+| **qwen3-0.6b-content-v1-s1** | 1.00 / 0.0% | 1.00 / 2.0% | 1.00 / 2.6% |
+| **qwen3-0.6b-content-v1-s2** | 1.00 / 0.0% | 1.00 / 8.0% | 1.00 / 7.9% |
 | **qwen3-1.7b-content-v1** | 1.00 / 0.0% | 0.98 / 2.0% | 1.00 / 0.0% |
+| **qwen3-1.7b-content-v1-s1** | 1.00 / 0.0% | 0.96 / 2.0% | 1.00 / 2.6% |
+| **qwen3-1.7b-content-v1-s2** | 1.00 / 0.0% | 0.98 / 0.0% | 1.00 / 0.0% |
 
 ## Every run
 
 ### Content-only
 
-| Run | Seed | Train (min) | F1 @ 0.5 | FPR @ 0.5 | AUROC | Threshold | F1 tuned | FPR tuned |
-|---|---|---|---|---|---|---|---|---|
-| modernbert-content-v1 | 42 | 0.9 | 0.987 | 1.0% | 1.000 | 0.3501 | 0.987 | 1.0% |
-| modernbert-content-v1-s1 | 1 | 0.9 | 0.980 | 1.0% | 0.999 | 0.1271 | 0.987 | 1.0% |
-| modernbert-content-v1-s2 | 2 | 0.9 | 0.960 | 2.1% | 0.998 | 0.0992 | 0.948 | 3.6% |
-| qwen3-0.6b-content-v1 | 42 | 5.2 | 0.987 | 1.0% | 1.000 | 0.9732 | 0.993 | 0.5% |
-| qwen3-0.6b-content-v1-s1 | 1 | 5.3 | 0.987 | 1.0% | 1.000 | 0.9995 | 1.000 | 0.0% |
-| qwen3-0.6b-content-v1-s2 | 2 | 5.2 | 0.955 | 3.6% | 0.999 | 0.9898 | 0.974 | 2.1% |
-| qwen3-1.7b-content-v1 | 42 | 7.5 | 0.986 | 0.5% | 1.000 | 0.1645 | 0.993 | 0.5% |
-| qwen3-1.7b-content-v1-s1 | 1 | 7.5 | 0.973 | 1.0% | 0.999 | 0.0002 | 0.967 | 2.6% |
-| qwen3-1.7b-content-v1-s2 | 2 | 7.6 | 0.993 | 0.0% | 1.000 | 0.0002 | 0.987 | 1.0% |
+| Run | Seed | Train (min) | F1 @ 0.5 | FPR @ 0.5 | AUROC | Threshold | F1 tuned | FPR tuned | W&B |
+|---|---|---|---|---|---|---|---|---|---|
+| modernbert-content-v1 | 42 | 0.9 | 0.987 | 1.0% | 1.000 | 0.3501 | 0.987 | 1.0% | [run](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden/runs/acwsh63i) |
+| modernbert-content-v1-s1 | 1 | 0.9 | 0.980 | 1.0% | 0.999 | 0.1271 | 0.987 | 1.0% | [run](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden/runs/v8ap1aal) |
+| modernbert-content-v1-s2 | 2 | 0.9 | 0.960 | 2.1% | 0.998 | 0.0992 | 0.948 | 3.6% | [run](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden/runs/ngnjx50j) |
+| qwen3-0.6b-content-v1 | 42 | 5.2 | 0.987 | 1.0% | 1.000 | 0.9732 | 0.993 | 0.5% | [run](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden/runs/0cxtldpd) |
+| qwen3-0.6b-content-v1-lenbal | 42 | 7.8 | 0.987 | 1.0% | 0.999 | 0.4790 | 0.987 | 1.0% | [run](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden/runs/ujv1u5xi) |
+| qwen3-0.6b-content-v1-s1 | 1 | 5.3 | 0.987 | 1.0% | 1.000 | 0.9995 | 1.000 | 0.0% | [run](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden/runs/9fbcjc21) |
+| qwen3-0.6b-content-v1-s2 | 2 | 5.2 | 0.955 | 3.6% | 0.999 | 0.9898 | 0.974 | 2.1% | [run](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden/runs/1m5iwf84) |
+| qwen3-1.7b-content-v1 | 42 | 7.5 | 0.986 | 0.5% | 1.000 | 0.1645 | 0.993 | 0.5% | [run](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden/runs/y94jwt4j) |
+| qwen3-1.7b-content-v1-s1 | 1 | 7.5 | 0.973 | 1.0% | 0.999 | 0.0002 | 0.967 | 2.6% | [run](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden/runs/1x4efdlu) |
+| qwen3-1.7b-content-v1-s2 | 2 | 7.6 | 0.993 | 0.0% | 1.000 | 0.0002 | 0.987 | 1.0% | [run](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden/runs/idz43v4d) |
 
 ### Intent-aware
 
-_Not run yet (Nov 29 milestone)._
+| Run | Seed | Train (min) | F1 @ 0.5 | FPR @ 0.5 | AUROC | Threshold | F1 tuned | FPR tuned | W&B |
+|---|---|---|---|---|---|---|---|---|---|
+| modernbert-intent-v1 | 42 | 2.6 | 0.868 | 10.8% | 0.952 | 0.9821 | 0.907 | 4.7% | [run](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden/runs/nv9c3vqv) |
+| qwen3-0.6b-intent-v1 | 42 | 18.8 | 0.882 | 3.7% | 0.967 | 0.4533 | 0.877 | 4.4% | [run](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden/runs/fh6l2glk) |
+| qwen3-1.7b-intent-v1 | 42 | 31.3 | 0.929 | 2.7% | 0.979 | 0.2123 | 0.921 | 4.7% | [run](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden/runs/lb6xqciw) |
+| qwen3-1.7b-intent-v1-s1 | 1 | 35.1 | 0.917 | 2.9% | 0.974 | 0.2570 | 0.917 | 4.7% | [run](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden/runs/9w9ue5bj) |
+| qwen3-1.7b-intent-v1-s2 | 2 | 35.1 | 0.923 | 3.1% | 0.971 | 0.3631 | 0.913 | 4.9% | [run](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden/runs/3gmrxmuj) |

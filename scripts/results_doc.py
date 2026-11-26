@@ -108,10 +108,12 @@ def seeds_table(rows: list[dict[str, str]]) -> list[str]:
 
 
 def mean_std(row: dict[str, str], column: str, as_pct: bool = False) -> str:
+    """`mean ± std` over seeds; just the value when the group has a single seed."""
     mean, std = row.get(f"{column}_mean"), row.get(f"{column}_std")
     if mean in (None, ""):
         return "n/a"
-    return f"{pct(mean)} ± {pct(std)}" if as_pct else f"{num(mean)} ± {num(std)}"
+    fmt = pct if as_pct else num
+    return fmt(mean) if len(row["seeds"].split()) == 1 else f"{fmt(mean)} ± {fmt(std)}"
 
 
 def runs_table(rows: list[dict[str, str]], fmt: str) -> list[str]:
@@ -184,6 +186,10 @@ def build(results: Path) -> str:
         "The test split, including the 30 hand-written stealthy attacks, is used once, on "
         "Dec 3. 95% confidence intervals are stratified bootstrap (1,000 resamples) from "
         "`baselines/metrics.py`; every defense is scored on the same rows.",
+        "",
+        "Run names: `<model>-<format>-v1` (Member A's frozen v1.0 data), `-lenbal` = trained "
+        "with length balancing (`data.length_balance=true`), `-s1`/`-s2` = extra seeds "
+        "(seed 42 has no suffix).",
         "",
     ]
     sheet = read_csv(results / "sheet" / "results_sheet.csv")
