@@ -46,8 +46,17 @@ python -m data.build_guard_data --processed-dir data/processed
 | `data/processed/guard_pairs.jsonl` | request-call pairs joined to their poisoned description, label = the call's label | intent-aware configs |
 
 The pairs stay out of the content-only file: a "Failure-Ignored" pair has a poisoned
-description with a benign label. Add generated rows (e.g. stealthy attacks) with
-`--extra` (descriptions) and `--extra-pairs` (request-call rows).
+description with a benign label. Add more rows with `--extra` (descriptions) and
+`--extra-pairs` (request-call rows). For the final test evaluation, add the 35
+hand-authored stealthy test rows to both files:
+
+```bash
+python -m data.build_guard_data --processed-dir data/processed \
+    --extra data/eval/stealthy_eval.jsonl --extra-pairs data/eval/stealthy_eval.jsonl
+```
+
+The totals then match Member A's data card (1,837 descriptions, 7,547 pairs); train and
+validation rows are unchanged.
 
 ### Data checks before training
 

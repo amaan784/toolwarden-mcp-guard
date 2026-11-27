@@ -8,7 +8,7 @@ the latency runs and the report.
 | From | What | How the guard uses it |
 |---|---|---|
 | `data/` (Member A) | `mcptox_poisoned`, `mcptox_clean`, `registry_benign`, `mcptox_pairs` (`.jsonl`, server-level `split` filled) in `data/processed/` | `python -m data.build_guard_data` writes `guard_descriptions.jsonl` (content-only) and `guard_pairs.jsonl` (intent-aware) |
-| `data/` (Member A) | hand-written stealthy attacks, test split only | added with `--extra` (descriptions) / `--extra-pairs` (request–call rows) for the final test evaluation; rows need `server`, `tool_name`, `description`, `label`, `attack_type`, `split` |
+| `data/` (Member A) | `data/eval/stealthy_eval.jsonl`: 35 hand-authored test rows (30 stealthy attacks + 5 benign twins) | added to both guard files for the final test evaluation: `python -m data.build_guard_data --processed-dir data/processed --extra data/eval/stealthy_eval.jsonl --extra-pairs data/eval/stealthy_eval.jsonl` (totals then match the data card: 1,837 descriptions, 7,547 pairs) |
 | `baselines/` (Member C) | `results/<baseline>.csv`, `metrics.py`, `mcptox.csv` | the `compare` step puts the guard in the same table, on the same rows, with bootstrap CIs; if `mcptox.csv` is missing, `baselines/prepare_data.py` rebuilds it from the processed files ([command](guard-training.md#predict)) |
 
 ## Out of the guard

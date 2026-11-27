@@ -35,3 +35,9 @@ checkpoints/
 wandb/
 data/kappa/*
 !data/kappa/*_labels.csv
+
+# Packaging output and generated dummy rows
+*.egg-info/
+build/
+dist/
+data/dummy/
