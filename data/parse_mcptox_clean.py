@@ -87,6 +87,10 @@ def main():
     for i, row in enumerate(deduped):
         row["id"] = f"mcptox-b-{i:04d}"
 
+    for row in deduped:
+        row["desc_chars"] = len(row["description"])
+        row["desc_words"] = len(row["description"].split())
+
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w") as f:
