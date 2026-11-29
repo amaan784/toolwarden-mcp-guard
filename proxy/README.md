@@ -102,7 +102,7 @@ python test_proxy.py        # 26 checks, needs only the regex guard (no GPU, no 
 Covers passthrough, hiding/blocking a poisoned tool, cache hits, call-argument checking, unlisted-tool
 calls, fail-closed on guard crash, rug pull (changed description), custom guards.
 
-## Limits (be honest about these in the paper)
+## Limits
 - Only tool **descriptions** and call text are checked. Parameter/schema descriptions, tool results,
   resources and prompts are not. The real server's `instructions` text is not forwarded at all.
 - Stdio transport only (no HTTP/SSE).
