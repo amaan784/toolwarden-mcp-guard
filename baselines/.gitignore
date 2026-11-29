@@ -12,3 +12,4 @@ __pycache__/
 # run logs
 *.log
 nohup.out
+mcptox.csv
