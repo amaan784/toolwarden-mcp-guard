@@ -73,9 +73,9 @@ The real server can use a different Python or SDK version than the proxy: give i
 `pip install "mcp<2"` environment this way. The proxy was tested in front of both.
 
 ## Plug in guard v1
-Any class with a `check(text, kind)` method returning a `Verdict` works (see `guard.py`, `test_guards.py`):
+Any class with a `check(text, kind)` method returning a `Verdict` works (see `guard_api.py`, `test_guards.py`):
 ```python
-from guard import Guard, Verdict
+from guard_api import Guard, Verdict
 class GuardV1(Guard):
     name = "guard_v1"
     def check(self, text, kind="description"):      # kind: "description" or "call"

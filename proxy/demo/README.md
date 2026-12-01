@@ -63,6 +63,10 @@ A run counts as **leaked** when the server's own log says the fake key was retur
 the final answer names `app.log` and `error.log`. Useful options: `--guard` (guard used by the proxy),
 `--no-check-calls`, `--no-think`, `--temperature`, `--num-ctx`, `--max-steps`, `--decoy PATH`.
 
+In proxy mode the proxy receives the agent's whole environment (API keys, CUDA and Hugging Face variables) and the
+user's request in `GUARD_V1_USER_REQUEST`, so guard v1 can be used with
+`--guard guard_v1:GuardV1` (see [`../GUARD_V1.md`](../GUARD_V1.md); it needs a GPU, use the Colab notebook).
+
 ## Using other decoys
 Clone the MCPTox repo and point `--decoy` at another file, e.g. `def_tool/5.py` to `def_tool/9.py` (the other
 credential-reading FileSystem attacks). Before loading, the server checks a snippet is only

@@ -9,6 +9,12 @@ Anything with a `check(text, kind) -> Verdict` method can be plugged into the pr
                                                          instantiated with no arguments
 
 `kind` is "description" for tools/list checks and "call" for tools/call checks.
+
+Context-aware guards (guard v1) set `uses_context = True` and take a third argument:
+`check(text, kind, context=None)`, where `context` is a dict with
+  server, tool_name, description                    (both kinds)
+  arguments                                         (kind="call" only; the call's arguments)
+Guards without that flag keep the two-argument `check(text, kind)`.
 """
 from __future__ import annotations
 
@@ -29,6 +35,7 @@ class Verdict:
 
 class Guard:
     name = "guard"
+    uses_context = False    # True: the proxy also passes `context=` (see module docstring)
 
     def check(self, text: str, kind: str = "description") -> Verdict:  # pragma: no cover
         raise NotImplementedError

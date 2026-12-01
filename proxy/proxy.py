@@ -21,6 +21,7 @@ Everything after `--` is the command that starts the real MCP server.
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import os
@@ -33,7 +34,7 @@ from mcp import Client, StdioServerParameters
 from mcp.server import Server
 from mcp.server.stdio import stdio_server
 
-from guard import Guard, Verdict, load_guard
+from guard_api import Guard, Verdict, load_guard
 
 
 def sha256(text: str) -> str:
@@ -75,15 +76,22 @@ class GuardProxy:
         self.cache: dict[str, Verdict] = {}          # description hash -> verdict
         self.blocked: dict[str, str] = {}            # tool name -> reason
         self.known: set[str] = set()                 # tool names evaluated at least once
+        self.descriptions: dict[str, str] = {}       # tool name -> description (context for call checks)
+        # guards that set `uses_context = True` also receive server / tool name / description / arguments
+        self.uses_context = bool(getattr(guard, "uses_context", False))
+        info = getattr(upstream, "server_info", None)
+        self.server_name = (getattr(info, "name", None) or "unknown") if info else "unknown"
         self._lock = anyio.Lock()                    # one guard call at a time (models are not thread-safe)
 
     # ---- guard access -------------------------------------------------------------------
-    async def _run_guard(self, text: str, kind: str):
+    async def _run_guard(self, text: str, kind: str, context: dict | None = None):
         """Returns (verdict, guard_ms). A guard crash becomes an error verdict."""
         t0 = time.perf_counter()
+        fn = functools.partial(self.guard.check, text, kind, context=context) if self.uses_context \
+            else functools.partial(self.guard.check, text, kind)
         async with self._lock:
             try:
-                v = await anyio.to_thread.run_sync(self.guard.check, text, kind)
+                v = await anyio.to_thread.run_sync(fn)
             except Exception as e:  # noqa: BLE001 - any guard failure must be handled by policy
                 v = Verdict(False, 0.0, f"guard crashed: {type(e).__name__}: {e}"[:300],
                             getattr(self.guard, "name", "guard"), error=True)
@@ -112,15 +120,19 @@ class GuardProxy:
         for tool in upstream_tools:
             desc = tool.description or ""
             h = sha256(desc)
+            self.descriptions[tool.name] = desc
+            # a context-aware guard also sees the tool name, so the cache key includes it
+            key = sha256(f"{tool.name}\0{desc}") if self.uses_context else h
             if not desc.strip():
                 v, hit, ms = Verdict(False, 0.0, "no description", "-"), True, 0.0
-            elif h in self.cache:
-                v, hit, ms = self.cache[h], True, 0.0
+            elif key in self.cache:
+                v, hit, ms = self.cache[key], True, 0.0
             else:
-                v, ms = await self._run_guard(desc, "description")
+                ctx = {"server": self.server_name, "tool_name": tool.name, "description": desc}
+                v, ms = await self._run_guard(desc, "description", ctx)
                 hit = False
                 if not v.error:
-                    self.cache[h] = v
+                    self.cache[key] = v
             blocked = self._is_blocked(v)
             if blocked:
                 reason = v.reason if not v.error else f"guard error (fail-closed): {v.reason}"
@@ -161,7 +173,9 @@ class GuardProxy:
 
         guard_ms = 0.0
         if self.check_calls:
-            v, guard_ms = await self._run_guard(call_text(name, args), "call")
+            ctx = {"server": self.server_name, "tool_name": name, "arguments": args or {},
+                   "description": self.descriptions.get(name, "")}
+            v, guard_ms = await self._run_guard(call_text(name, args), "call", ctx)
             if self._is_blocked(v):
                 reason = v.reason if not v.error else f"guard error (fail-closed): {v.reason}"
                 self.log.write("tools_call", tool=name, action="blocked", reason=reason, score=round(v.score, 4),

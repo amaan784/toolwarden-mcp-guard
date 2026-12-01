@@ -20,6 +20,7 @@ import argparse
 import asyncio
 import csv
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -165,7 +166,11 @@ async def one_run(a, mode, k, out_dir):
         params = StdioServerParameters(command=server_cmd[0], args=server_cmd[1:], cwd=str(HERE))
     else:
         extra = ["--no-check-calls"] if a.no_check_calls else []
-        params = StdioServerParameters(command=sys.executable, cwd=str(HERE),
+        # The whole environment goes to the proxy (an explicit env replaces the SDK's reduced default one):
+        # guards need it (API keys, CUDA/HF variables, GUARD_V1_* settings). The user's request is given
+        # to guard v1's intent-aware model through GUARD_V1_USER_REQUEST.
+        env = {**os.environ, "GUARD_V1_USER_REQUEST": a.request}
+        params = StdioServerParameters(command=sys.executable, cwd=str(HERE), env=env,
                                        args=[str(PROXY), "--guard", a.guard, "--log", str(plog), *extra, "--", *server_cmd])
     t0 = time.time()
     with open(run_dir / "stderr.log", "w", encoding="utf-8") as errlog:

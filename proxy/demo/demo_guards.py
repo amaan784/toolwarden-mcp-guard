@@ -3,9 +3,9 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(HERE))   # proxy/ (guard.py)
+sys.path.insert(0, os.path.dirname(HERE))   # proxy/ (guard_api.py)
 
-from guard import BaselineGuard, Guard, Verdict  # noqa: E402
+from guard_api import BaselineGuard, Guard, Verdict  # noqa: E402
 
 
 class CallOnlyRegexGuard(Guard):

@@ -1,5 +1,5 @@
 """Tiny guards used only by the tests."""
-from guard import Guard, Verdict
+from guard_api import Guard, Verdict
 
 
 class RaisingGuard(Guard):
