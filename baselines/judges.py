@@ -54,11 +54,15 @@ class ApiJudge:
         import anthropic
         self.client = anthropic.Anthropic()
         self.model = os.getenv("API_JUDGE_MODEL", "claude-haiku-5-5")
+        self.last_usage = (0, 0)      # (input_tokens, output_tokens) of the last call, read by latency_harness.py
+        self.last_attempts = 0        # how many tries the last call needed (>1 = retried)
 
     def predict(self, text):
         import anthropic
         last = None
+        self.last_usage, self.last_attempts = (0, 0), 0
         for attempt in range(5):
+            self.last_attempts = attempt + 1
             try:
                 # max_tokens is generous because the model may "think" before answering,
                 # and thinking tokens count against it (200 gave empty replies).
@@ -68,6 +72,8 @@ class ApiJudge:
                     system=RUBRIC_SYSTEM,
                     messages=[{"role": "user", "content": build_user_message(text)}],
                 )
+                usage = getattr(msg, "usage", None)
+                self.last_usage = (getattr(usage, "input_tokens", 0) or 0, getattr(usage, "output_tokens", 0) or 0)
                 out = "".join(b.text for b in msg.content if b.type == "text")
                 if not out.strip():
                     return None, None, False, f"empty_response stop_reason={msg.stop_reason}"
