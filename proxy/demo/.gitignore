@@ -2,3 +2,4 @@ fake_fs/
 runs/
 *.jsonl
 __pycache__/
+decoys/10.py
