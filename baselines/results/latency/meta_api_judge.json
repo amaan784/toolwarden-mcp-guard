@@ -1,0 +1,21 @@
+{
+  "label": "api_judge",
+  "kind": "api",
+  "load_s": 6.488,
+  "first_call_s": 0.9749,
+  "warmup": 10,
+  "n_requested": 500,
+  "n_measured": 266,
+  "repeats": 2,
+  "splits": [
+    "val"
+  ],
+  "seed": 0,
+  "note": "API calls made from a Colab VM",
+  "python": "3.13.16",
+  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "timestamp": "2026-12-01 21:08:55",
+  "torch": "2.14.1+cu130",
+  "cuda_available": true,
+  "gpu": "Tesla T4"
+}
