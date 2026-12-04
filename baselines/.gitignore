@@ -13,3 +13,5 @@ __pycache__/
 *.log
 nohup.out
 mcptox.csv
+frozen_val.csv
+content_*.jsonl
