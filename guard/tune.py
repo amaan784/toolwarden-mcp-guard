@@ -3,15 +3,19 @@
     python -m guard.tune --run-dir <output_dir>/<run_name> [--max-fpr 0.05]
 
 Reads `<run_dir>/predictions_validation.jsonl` (written by guard.predict) and finds the
-decisions with the highest recall whose validation false-positive rate is at most
+decisions with the highest F1 whose validation false-positive rate is at most
 `--max-fpr` (5% in the proposal), preferring the lower FPR on a tie. Every threshold
 between two neighbouring scores gives the same decisions, so the threshold is placed in
 the middle of that gap: guards often score near 0 or 1, and a threshold right at the
 lowest flagged score would miss an attack scoring a hair lower on test.
-`--objective f1` instead picks the highest F1 at FPR <= max_fpr: the recall rule can drag
-a threshold to near zero to catch one hard attack, at the cost of extra false positives.
-Writes `<run_dir>/threshold.json` (recall rule, the proposal's) or `threshold_f1.json`;
-the final evaluation reads the one the team picks. Never looks at the test split.
+
+The F1 rule is the team's rule (chosen Dec 4, on validation only): on all 15 runs it is
+at least as good as the highest-recall rule, which can drag a threshold to near zero to
+catch one hard attack (0.0002 on two Qwen3-1.7B seeds) at the cost of false positives.
+`--objective recall` keeps that rule as a sensitivity check.
+
+Writes `<run_dir>/threshold.json` (F1 rule; read by the final evaluation and the proxy) or
+`threshold_recall.json`. Never looks at the test split.
 """
 
 from __future__ import annotations
@@ -26,7 +30,8 @@ from typing import Any
 from guard.predict import RESULTS_FIELDS, results_rows, sanity_summary
 
 THRESHOLD_FILE = "threshold.json"
-OBJECTIVES = {"recall": THRESHOLD_FILE, "f1": "threshold_f1.json"}
+DEFAULT_OBJECTIVE = "f1"  # the team's rule; "recall" is the sensitivity check
+OBJECTIVES = {"f1": THRESHOLD_FILE, "recall": "threshold_recall.json"}
 DEFAULT_MAX_FPR = 0.05
 
 
@@ -44,11 +49,13 @@ def with_threshold(records: Sequence[dict[str, Any]], threshold: float) -> list[
 
 
 def pick_threshold(
-    records: Sequence[dict[str, Any]], max_fpr: float = DEFAULT_MAX_FPR, objective: str = "recall"
+    records: Sequence[dict[str, Any]],
+    max_fpr: float = DEFAULT_MAX_FPR,
+    objective: str = DEFAULT_OBJECTIVE,
 ) -> dict[str, Any]:
     """Best decisions with FPR <= max_fpr (lower FPR on a tie), mid-gap threshold.
 
-    `objective` is "recall" (highest recall, the proposal's rule) or "f1" (highest F1).
+    `objective` is "f1" (highest F1, the team's rule) or "recall" (highest recall).
 
     Decisions only change at observed scores, so the candidates are the scores plus one
     just above the maximum (flag nothing, FPR 0, so a choice always exists). The chosen
@@ -80,7 +87,7 @@ def pick_threshold(
 
 
 def tune(
-    run_dir: str | Path, max_fpr: float = DEFAULT_MAX_FPR, objective: str = "recall"
+    run_dir: str | Path, max_fpr: float = DEFAULT_MAX_FPR, objective: str = DEFAULT_OBJECTIVE
 ) -> dict[str, Any]:
     run_dir = Path(run_dir)
     path = run_dir / "predictions_validation.jsonl"
@@ -104,7 +111,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Pick a guard's threshold on validation")
     parser.add_argument("--run-dir", required=True, nargs="+", help="one or more run dirs")
     parser.add_argument("--max-fpr", type=float, default=DEFAULT_MAX_FPR)
-    parser.add_argument("--objective", choices=tuple(OBJECTIVES), default="recall")
+    parser.add_argument("--objective", choices=tuple(OBJECTIVES), default=DEFAULT_OBJECTIVE)
     parser.add_argument(
         "--results-dir",
         help="also write <run_name>-tuned.csv here in the baselines' results layout",
@@ -121,7 +128,7 @@ def main(argv: list[str] | None = None) -> None:
             records = with_threshold(
                 read_predictions(run_dir / "predictions_validation.jsonl"), choice["threshold"]
             )
-            suffix = "tuned" if args.objective == "recall" else f"tuned-{args.objective}"
+            suffix = "tuned" if args.objective == DEFAULT_OBJECTIVE else f"tuned-{args.objective}"
             out = Path(args.results_dir) / f"{run_dir.name}-{suffix}.csv"
             out.parent.mkdir(parents=True, exist_ok=True)
             with open(out, "w", encoding="utf-8", newline="") as handle:

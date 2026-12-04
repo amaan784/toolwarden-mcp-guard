@@ -157,10 +157,24 @@ def _content_results(folder: Path) -> list[str]:
                   if p.stem not in BASELINES and "-intent" not in p.stem and is_results_csv(p))
 
 
+def _baseline_data(env: dict[str, str]) -> str:
+    """baselines/mcptox.csv, rebuilt from the processed files when the checkout lacks it.
+
+    The file holds MCPTox text, so it is git-ignored; prepare_data.py rebuilds the same file.
+    """
+    if not Path(CODE, "baselines", "mcptox.csv").exists():
+        _run(["python", "baselines/prepare_data.py",
+              "--clean", "data/processed/mcptox_clean.jsonl",
+              "--poisoned", "data/processed/mcptox_poisoned.jsonl",
+              "--registry", "data/processed/registry_benign.jsonl",
+              "--out", "baselines/mcptox.csv"], env)
+    return "baselines/mcptox.csv"
+
+
 def _metrics_table(folder: Path, out: Path, env: dict[str, str]) -> None:
     for path in Path(CODE, "baselines", "results").glob("*.csv"):
         shutil.copy(path, folder / path.name)
-    _run(["python", "baselines/metrics.py", "--data", "baselines/mcptox.csv",
+    _run(["python", "baselines/metrics.py", "--data", _baseline_data(env),
           "--results-dir", str(folder), "--out-dir", str(out), "--splits", "val",
           "--baselines", *BASELINES, *_content_results(folder)], env)
     table = (out / "baseline_table.md").read_text(encoding="utf-8")
@@ -171,13 +185,14 @@ def analysis(step: str, env: dict[str, str]) -> None:
     """CPU-only analysis over everything in the outputs volume (validation only)."""
     runs, results = Path(OUT) / "runs", Path(OUT) / "results"
     results.mkdir(parents=True, exist_ok=True)
-    if step == "tune":  # thresholds with validation FPR <= 5%, per run, by both rules
+    if step == "tune":  # thresholds with validation FPR <= 5%: F1 rule + recall rule check
         scored = sorted(str(p.parent) for p in runs.glob("*/predictions_validation.jsonl")
                         if not p.parent.name.startswith("smoke"))
         _run(["python", "-m", "guard.tune", "--run-dir", *scored,
               "--results-dir", str(results / "tuned")], env, results / "thresholds.txt")
-        _run(["python", "-m", "guard.tune", "--objective", "f1", "--run-dir", *scored,
-              "--results-dir", str(results / "tuned_f1")], env, results / "thresholds_f1.txt")
+        _run(["python", "-m", "guard.tune", "--objective", "recall", "--run-dir", *scored,
+              "--results-dir", str(results / "tuned_recall")], env,
+             results / "thresholds_recall.txt")
     elif step == "length":  # Member A's length checks: length-only baseline + length bins
         data = f"{OUT}/data/guard_descriptions.jsonl"
         _run(["python", "-m", "guard.length", "baseline", "--data", data,
@@ -195,8 +210,8 @@ def analysis(step: str, env: dict[str, str]) -> None:
         _metrics_table(results, results / "tables_val", env)
         if (results / "tuned").exists():
             _metrics_table(results / "tuned", results / "tables_val_tuned", env)
-        if (results / "tuned_f1").exists():
-            _metrics_table(results / "tuned_f1", results / "tables_val_tuned_f1", env)
+        if (results / "tuned_recall").exists():
+            _metrics_table(results / "tuned_recall", results / "tables_val_tuned_recall", env)
     else:
         raise ValueError(f"unknown analysis step {step!r}; expected one of {ANALYSIS}")
 

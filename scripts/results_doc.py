@@ -6,8 +6,8 @@
 
 Reads what the Modal runner's CPU steps write into `results/`:
   tables_val/overall_val.csv, tables_val/by_attack_type_val.csv   (compare, threshold 0.5)
-  tables_val_tuned/overall_val.csv                                (compare, tuned thresholds)
-  tables_val_tuned_f1/overall_val.csv                             (compare, F1-tuned thresholds)
+  tables_val_tuned/overall_val.csv                                (compare, F1-rule thresholds)
+  tables_val_tuned_recall/overall_val.csv                         (compare, recall-rule check)
   sheet/results_sheet.csv, sheet/results_sheet_seeds.csv          (sheet)
   length_bins.md                                                  (length)
 Missing pieces are skipped with a note, so the page can be rebuilt after any run.
@@ -54,8 +54,8 @@ def with_ci(row: dict[str, str], metric: str) -> str:
 
 
 def base_name(name: str) -> str:
-    """Run name without the tuned-results suffix (`-tuned`, `-tuned-f1`)."""
-    return re.sub(r"-tuned(-f1)?$", "", name)
+    """Run name without the tuned-results suffix (`-tuned`, `-tuned-recall`, `-tuned-f1`)."""
+    return re.sub(r"-tuned(-f1|-recall)?$", "", name)
 
 
 def label(name: str) -> str:
@@ -204,19 +204,21 @@ def build(results: Path) -> str:
 
     tuned = read_csv(results / "tables_val_tuned" / "overall_val.csv")
     out += ["## At tuned thresholds (validation FPR ≤ 5%)", "",
-            "Each guard's threshold is picked on validation by `guard.tune` (highest recall at "
-            "FPR ≤ 5%, placed mid-gap between scores). Baselines keep their own decision rule.",
-            ""]
+            "Each guard's threshold is picked on validation by `guard.tune`: the highest F1 "
+            "with FPR ≤ 5%, placed mid-gap between scores (the team's rule; these thresholds "
+            "are in each run's `threshold.json` and are the ones used on test). Baselines keep "
+            "their own decision rule.", ""]
     out += overall_table(tuned) if tuned else ["_Not available yet (run `tune`, then `compare`)._"]
     out.append("")
 
-    tuned_f1 = read_csv(results / "tables_val_tuned_f1" / "overall_val.csv")
-    if tuned_f1:
-        out += ["### Alternative rule: highest F1 at FPR ≤ 5%", "",
-                "The recall rule above can lower a threshold to near zero to catch one hard "
-                "attack, at the cost of extra false positives. This table uses "
-                "`guard.tune --objective f1` instead; the team picks one rule before Dec 3.", ""]
-        out += overall_table(tuned_f1)
+    tuned_recall = read_csv(results / "tables_val_tuned_recall" / "overall_val.csv")
+    if tuned_recall:
+        out += ["### Sensitivity check: highest recall at FPR ≤ 5%", "",
+                "The other rule considered. It can lower a threshold to near zero to catch one "
+                "hard attack (0.0002 on two Qwen3-1.7B seeds), at the cost of extra false "
+                "positives; on no run does it give a higher F1 than the rule above "
+                "(`guard.tune --objective recall`).", ""]
+        out += overall_table(tuned_recall)
         out.append("")
 
     seeds = read_csv(results / "sheet" / "results_sheet_seeds.csv")
