@@ -16,10 +16,10 @@ the latency runs and the report.
 | To | What | Where |
 |---|---|---|
 | Proxy and latency (Member C) | content-only checkpoint `qwen3-0.6b-content-v1` (threshold 0.973) | team Drive |
-| Proxy and latency (Member C) | intent-aware checkpoint `qwen3-1.7b-intent-v1` (threshold 0.212) | team Drive |
+| Proxy and latency (Member C) | intent-aware checkpoint `qwen3-1.7b-intent-v1` (threshold 0.547) | team Drive |
 | Proxy (Member C) | `GuardScorer(run_dir).score_one(row)`: probability that a row is malicious | example in [proxy/README.md](../proxy/README.md) |
-| Report (all) | validation results: CIs, seeds, both threshold rules, attack types, length bins | [results.md](results.md), W&B |
-| All | final threshold rule and test-set numbers | after the team picks a rule and the test split is run once |
+| Report (all) | validation results: CIs, seeds, chosen threshold rule + recall-rule check, attack types, length bins | [results.md](results.md), W&B |
+| All | test-set numbers at the final thresholds | after the test split is run once |
 
 Each checkpoint folder holds `adapter/` (LoRA weights + tokenizer), `run_config.yaml`,
 `run_info.json`, `train_metrics.json` and `threshold.json`.
@@ -31,25 +31,28 @@ Each checkpoint folder holds `adapter/` (LoRA weights + tokenizer), `run_config.
 - `GuardScorer` reads `run_config.yaml` for the base model and the input format.
   Content-only rows need `server`, `tool_name` and `description`; intent-aware rows also
   need `user_request` and `proposed_call`.
-- The threshold is in `threshold.json` (highest recall at FPR ≤ 5%). The F1-rule value is
-  in results.md until the team picks a rule.
+- The threshold is in `threshold.json`: the highest F1 with validation FPR ≤ 5% (the
+  team's rule, decided Dec 4). `threshold_recall.json` holds the highest-recall rule, kept as
+  a sensitivity check. Reported guards: content-only Qwen3-0.6B, intent-aware Qwen3-1.7B.
 
 ## Latency
 
-No latency harness is in the repo yet. The baselines' latency comes from
-`baselines/run_baselines.py` (wall-clock seconds per call, written to `latency_s`;
-`metrics.py` turns it into `latency.csv` with mean, median and p95). `guard.predict` leaves
-`latency_s` empty, and `guard.benchmark` measures training speed only.
+Member C's harness (`baselines/latency_harness.py`, [LATENCY.md](../baselines/LATENCY.md),
+`notebooks/latency_t4.ipynb`) times every defense on the same Colab T4: batch size 1, 10
+warm-up calls skipped, every validation row timed twice (532 checks per defense). The guard
+is scored through `GuardScorer` as trained (4-bit). Results:
+`baselines/results/latency/latency_summary.csv` (Dec 1).
 
-For a fair guard vs judge comparison:
+| Defense (T4) | p50 | p95 |
+|---|---|---|
+| Content-only guard, Qwen3-0.6B | 0.168 s | 0.235 s |
+| Local judge, Qwen3-8B (Ollama) | 1.211 s | 1.444 s |
+| API judge (network included) | 0.923 s | 2.094 s |
+| PromptGuard 2 | 0.028 s | 0.043 s |
 
-- run the guard and the local judge on the same T4, batch size 1;
-- skip a few warm-up calls, then time every row of the same split;
-- write each row's seconds into `latency_s` of the guard's results CSV, so `metrics.py`
-  puts the guard in the same latency table.
-
-`GuardScorer` loads Qwen3 the way it was trained (4-bit). Scoring in fp16 with the
-adapter merged may well be faster at batch size 1, but it is not implemented.
+Not covered yet: the intent-aware guard (`mcptox.csv` has no request–call pairs; its
+validation pairs are in `guard_pairs.jsonl`). Scoring in fp16 with the adapter merged could
+be faster than 4-bit at batch size 1, but it is not implemented.
 
 ## Shared paths
 

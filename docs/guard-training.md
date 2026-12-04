@@ -149,7 +149,7 @@ the last position is always the answer slot.
 Writes `predictions_validation.jsonl` with `id, server, label, attack_type, score,
 pred, threshold`, and prints a quick check (accuracy, precision, recall, F1, FPR,
 AUROC) at `--threshold` (default 0.5; pass the tuned value from `<run>/threshold.json`
-once the team has picked a threshold rule). `--split test` needs `--allow-test` and is
+for the final numbers). `--split test` needs `--allow-test` and is
 for the single Dec 3 evaluation.
 
 `--results-csv <path>` also writes the rows in the baselines' results layout, so Member
@@ -194,7 +194,7 @@ backbone on the GPU.
 
 | Command | What it does |
 |---|---|
-| `python -m guard.tune --run-dir <run> [...] [--objective recall\|f1] [--results-dir <dir>]` | threshold per run at validation FPR ≤ 5% (`--max-fpr`), lower FPR on a tie, placed mid-gap between scores: highest recall (default, writes `<run>/threshold.json`) or highest F1 (`--objective f1`, writes `<run>/threshold_f1.json`); `--results-dir` also writes tuned results CSVs |
+| `python -m guard.tune --run-dir <run> [...] [--objective f1\|recall] [--results-dir <dir>]` | threshold per run at validation FPR ≤ 5% (`--max-fpr`), lower FPR on a tie, placed mid-gap between scores: highest F1 (default, the team's rule, writes `<run>/threshold.json`) or highest recall (`--objective recall`, a sensitivity check, writes `<run>/threshold_recall.json`); `--results-dir` also writes tuned results CSVs |
 | `python -m guard.results_sheet --runs-dir <output_dir> --out sheet.csv` | one row per run (config, commit, time, metrics at 0.5 and tuned) + `sheet_seeds.csv` with mean/std over seeds |
 | `python -m guard.length baseline --data <guard_descriptions.jsonl> --results-csv length_only.csv` | Member A's length-only baseline (logistic regression on length), in the results layout |
 | `python -m guard.length bins --data <guard_descriptions.jsonl> --results <csv> [...]` | recall on malicious / FPR on benign per length bin (< 100, < 300, ≥ 300 characters) |
