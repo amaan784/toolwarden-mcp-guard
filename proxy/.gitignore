@@ -1,0 +1,6 @@
+.venv/
+.venv-proxy/
+__pycache__/
+*.pyc
+.DS_Store
+proxy_log*.jsonl

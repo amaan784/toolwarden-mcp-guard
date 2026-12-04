@@ -1,31 +1,31 @@
-# eval/: baselines, metrics, latency (owner: Member C, Ian)
+# eval/: moved to baselines/ (owner: Member C, Ian)
 
-**PLACEHOLDER: no code here yet.** Nothing in this folder was written by Member B.
+The baselines, metrics and latency work live in `baselines/`, not here. This folder only keeps the
+status table and Member B's requirements for the metrics module.
 
-| Item | Owner | Due |
+| Item | Where | Status |
 |---|---|---|
-| Local judge (quantized Qwen3-8B on T4) + API judge, shared rubric prompt | C | Nov 3 |
-| Regex baseline + PromptGuard 2 | C | Nov 5 |
-| Shared metrics module `eval/metrics.py` | C with B | Nov 6 |
-| First baseline table on MCPTox | C | Nov 8 |
-| Latency harness (p50/p95 per check on T4) | C | Nov 22 |
+| Local judge (Qwen3-8B via Ollama) + API judge, shared rubric prompt | `baselines/judges.py`, `baselines/common.py` | done |
+| Regex baseline + PromptGuard 2 | `baselines/regex_baseline.py`, `baselines/promptguard.py` | done |
+| Metrics module | `baselines/metrics.py` | done for baseline CSVs (see below) |
+| First baseline table on MCPTox | `baselines/results/tables/` | done |
+| MCP guard proxy + poisoned FileSystem demo | `proxy/` | done, guard v1 connection in progress |
+| Latency harness (p50/p95 per check on T4) | `baselines/` | planned, not done yet |
 
-## What the guard needs from `eval/metrics.py` (Member B's requirements)
+## What the guard needs from the metrics module (Member B's requirements)
 
-The guard's `python -m guard.predict` writes one JSON object per row:
+`python -m guard.predict` writes one JSON object per row:
 
-```json
-{"id": "...", "server": "...", "label": "malicious", "attack_type": "implicit-stealthy",
- "score": 0.93, "pred": "malicious", "threshold": 0.5}
-```
+    {"id": "...", "server": "...", "label": "malicious", "attack_type": "implicit-stealthy",
+     "score": 0.93, "pred": "malicious", "threshold": 0.5}
 
 The metrics module should accept this file (or a list of these dicts) and return:
 
-- precision, recall, F1, AUROC and false positive rate, overall and **per attack
-  type** (explicit, implicit-overt, implicit-stealthy; FPR is computed on benign rows);
-- a threshold sweep picking the highest-recall threshold with FPR ≤ 5% on validation
-  (needed by Member B on Dec 3);
-- bootstrap confidence intervals and McNemar tests for the Dec 3 final evaluation.
+- precision, recall, F1, AUROC and false positive rate, overall and per attack type
+  (explicit, implicit-overt, implicit-stealthy; FPR is computed on benign rows).
+  Status: done for the baseline CSVs, input from `guard.predict` still to add.
+- a threshold sweep picking the highest-recall threshold with FPR <= 5% on validation
+  (needed by Member B on Dec 3). Status: to do.
+- bootstrap confidence intervals (done) and McNemar tests (to do) for the Dec 3 final evaluation.
 
-Until it lands, `guard.predict` prints a clearly marked TEMPORARY accuracy and
-confusion-count check only.
+See `baselines/README.md` for how to run everything.

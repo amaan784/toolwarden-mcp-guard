@@ -1,0 +1,21 @@
+{
+  "label": "qwen3-0.6b-content-v1",
+  "kind": "gpu",
+  "load_s": 38.15,
+  "first_call_s": 0.9253,
+  "warmup": 10,
+  "n_requested": 500,
+  "n_measured": 266,
+  "repeats": 2,
+  "splits": [
+    "val"
+  ],
+  "seed": 0,
+  "note": "",
+  "python": "3.13.16",
+  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "timestamp": "2026-12-01 19:09:07",
+  "torch": "2.14.1+cu130",
+  "cuda_available": true,
+  "gpu": "Tesla T4"
+}
