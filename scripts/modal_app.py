@@ -16,6 +16,13 @@ Run from the repo root:
     GUARD_GPU=A10G modal run scripts/modal_app.py   # another GPU (default L4)
     GUARD_GPU=L4,A10G modal run scripts/modal_app.py   # L4, or A10G if no L4 is free
 
+Final evaluation: every tuned run at its validation threshold (threshold.json), with
+Member A's hand-written stealthy rows added. Dry-run it on validation first; the test
+split is scored once (the step refuses to score it again):
+
+    modal run scripts/modal_app.py --steps final-val,final-tables --runs qwen3-0.6b-content-v1
+    modal run scripts/modal_app.py --steps final-test,final-tables
+
 The code and Member A's four data files are uploaded from this checkout (data/processed/
 is git-ignored but read from your disk), so uncommitted changes run too. Runs, results and
 tables go to the Modal volume `toolwarden-outputs`, which persists between runs:
@@ -26,11 +33,13 @@ tables go to the Modal volume `toolwarden-outputs`, which persists between runs:
     modal volume get toolwarden-outputs runs/qwen3-0.6b-content-v1 ./modal-outputs
 
 W&B: create the secret once with `modal secret create wandb WANDB_API_KEY=<your key>`,
-then launch with GUARD_WANDB=1. The test split is never scored here (Dec 3 rule).
+then launch with GUARD_WANDB=1. The final steps never log to W&B, so they leave each run's
+W&B summary as trained.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shlex
@@ -50,12 +59,14 @@ DATA_FILES = (
 )
 CONTENT = ("qwen3-0.6b-content", "modernbert-content", "qwen3-1.7b-content")
 INTENT = ("qwen3-0.6b-intent", "modernbert-intent", "qwen3-1.7b-intent")
+FINAL = {"final-val": "validation", "final-test": "test"}  # GPU step -> split scored
 # CPU-only steps, run after the GPU steps in a container without a GPU.
-ANALYSIS = ("tune", "length", "sheet", "compare")
-STEPS = ("smoke", *CONTENT, *INTENT, *ANALYSIS)
+ANALYSIS = ("tune", "length", "sheet", "compare", "final-tables")
+STEPS = ("smoke", *CONTENT, *INTENT, *FINAL, *ANALYSIS)
 BASELINES = ("regex", "promptguard", "local_judge", "api_judge")
 DEFAULT_STEPS = "smoke,qwen3-0.6b-content,modernbert-content,tune,sheet,compare"
 DEFAULT_SEED = 42
+EXTRAS = "data/eval/stealthy_eval.jsonl"  # Member A's 35 hand-written test rows
 
 # One GPU type, or a comma-separated fallback list tried in order (e.g. "L4,A10G").
 GPU = os.environ.get("GUARD_GPU", "L4")
@@ -92,9 +103,13 @@ def run_name(step: str, seed: int, tag: str = "") -> str:
     return name if seed == DEFAULT_SEED else f"{name}-s{seed}"
 
 
-def build_data_command() -> list[str]:
-    return ["python", "-m", "data.build_guard_data", "--processed-dir", "data/processed",
-            "--out-dir", f"{OUT}/data"]
+def build_data_command(extras: bool = False) -> list[str]:
+    """Training data in data/; with `extras`, the same rows plus the hand-written test rows
+    in data_final/ (train and validation rows are identical in both)."""
+    cmd = ["python", "-m", "data.build_guard_data", "--processed-dir", "data/processed"]
+    if not extras:
+        return [*cmd, "--out-dir", f"{OUT}/data"]
+    return [*cmd, "--out-dir", f"{OUT}/data_final", "--extra", EXTRAS, "--extra-pairs", EXTRAS]
 
 
 def commands(
@@ -132,6 +147,41 @@ def commands(
                 cmds.append(predict)
         else:
             raise ValueError(f"{step!r} is not a GPU step; GPU steps: smoke, {CONTENT + INTENT}")
+    return cmds
+
+
+def final_commands(split: str, only: Sequence[str] = ()) -> list[list[str]]:
+    """guard.predict for every tuned run at its threshold.json, on `split` with the
+    hand-written rows added. Runs in the container: it reads the runs from the volume."""
+    import yaml
+
+    root = Path(OUT) / "results" / "final" / split
+    if split == "test" and any((root / "predictions").glob("*.jsonl")):
+        raise SystemExit(
+            f"the test split is already scored ({root}) and is scored once; to redo it on "
+            "purpose: modal volume rm -r toolwarden-outputs results/final/test")
+    runs = sorted(p.parent for p in Path(OUT, "runs").glob("*/threshold.json")
+                  if not p.parent.name.startswith("smoke"))
+    if only:
+        missing = sorted(set(only) - {r.name for r in runs})
+        if missing:
+            raise SystemExit(f"no tuned run named {missing}")
+        runs = [r for r in runs if r.name in only]
+    if not runs:
+        raise SystemExit("no run has a threshold.json; run the tune step first")
+    cmds = [build_data_command(extras=True)]
+    for run in runs:
+        threshold = json.loads((run / "threshold.json").read_text(encoding="utf-8"))["threshold"]
+        config = yaml.safe_load((run / "run_config.yaml").read_text(encoding="utf-8"))
+        data = "guard_pairs" if config["data"]["format"] == "intent-aware" else "guard_descriptions"
+        cmds.append([
+            "python", "-m", "guard.predict", "--run-dir", str(run),
+            "--data", f"{OUT}/data_final/{data}.jsonl", "--split", split,
+            "--threshold", str(threshold),
+            "--out", str(root / "predictions" / f"{run.name}.jsonl"),
+            "--results-csv", str(root / "results" / f"{run.name}.csv"),
+            *(["--allow-test"] if split == "test" else []),
+        ])
     return cmds
 
 
@@ -182,7 +232,7 @@ def _metrics_table(folder: Path, out: Path, env: dict[str, str]) -> None:
 
 
 def analysis(step: str, env: dict[str, str]) -> None:
-    """CPU-only analysis over everything in the outputs volume (validation only)."""
+    """CPU-only analysis over everything in the outputs volume."""
     runs, results = Path(OUT) / "runs", Path(OUT) / "results"
     results.mkdir(parents=True, exist_ok=True)
     if step == "tune":  # thresholds with validation FPR <= 5%: F1 rule + recall rule check
@@ -212,6 +262,16 @@ def analysis(step: str, env: dict[str, str]) -> None:
             _metrics_table(results / "tuned", results / "tables_val_tuned", env)
         if (results / "tuned_recall").exists():
             _metrics_table(results / "tuned_recall", results / "tables_val_tuned_recall", env)
+    elif step == "final-tables":  # tables for every split the final steps scored
+        _run(build_data_command(extras=True), env)
+        for split in FINAL.values():
+            root = results / "final" / split
+            if (root / "results").exists():
+                _run(["python", "-m", "guard.final", "--root", str(root), "--split", split,
+                      "--descriptions", f"{OUT}/data_final/guard_descriptions.jsonl",
+                      "--pairs", f"{OUT}/data_final/guard_pairs.jsonl",
+                      "--mcptox", _baseline_data(env), "--baselines-dir", "baselines/results"],
+                     env)
     else:
         raise ValueError(f"unknown analysis step {step!r}; expected one of {ANALYSIS}")
 
@@ -224,13 +284,19 @@ def analysis(step: str, env: dict[str, str]) -> None:
 )
 def run_steps(
     steps: list[str], seeds: list[int], wandb: bool, commit: str, tag: str = "",
-    overrides: Sequence[str] = (),
+    overrides: Sequence[str] = (), runs: Sequence[str] = (),
 ) -> None:
     env = {**os.environ, "GUARD_GIT_COMMIT": commit, "HF_HOME": HF_CACHE,
            "PYTHONUNBUFFERED": "1"}
-    for cmd in commands(steps, seeds, wandb, tag, overrides):
+    train = [s for s in steps if s not in FINAL]
+    for cmd in commands(train, seeds, wandb, tag, overrides) if train else []:
         _run(cmd, env)
         outputs.commit()  # keep finished runs even if a later step fails
+    for step in (s for s in steps if s in FINAL):
+        # No W&B: the final scores must not overwrite each run's validation summary.
+        for cmd in final_commands(FINAL[step], runs):
+            _run(cmd, {**env, "WANDB_MODE": "disabled"})
+            outputs.commit()
     hf_cache.commit()
 
 
@@ -247,7 +313,7 @@ def run_analysis(steps: list[str]) -> None:
 @app.local_entrypoint()
 def main(
     steps: str = DEFAULT_STEPS, seeds: str = str(DEFAULT_SEED), tag: str = "",
-    overrides: str = "",
+    overrides: str = "", runs: str = "",
 ) -> None:
     names = [s.strip() for s in steps.split(",") if s.strip()]
     unknown = sorted(set(names) - set(STEPS))
@@ -269,7 +335,8 @@ def main(
         bad = [o for o in override_list if "=" not in o]
         if bad or (override_list and not tag) or not re.fullmatch(r"[a-z0-9-]*", tag):
             raise SystemExit("use --tag <lowercase-name> with --overrides 'key=value ...'")
-        run_steps.remote(gpu_steps, seed_list, WANDB, commit, tag, override_list)
+        run_list = [r.strip() for r in runs.split(",") if r.strip()]  # final steps only
+        run_steps.remote(gpu_steps, seed_list, WANDB, commit, tag, override_list, run_list)
     if cpu_steps:
         run_analysis.remote(cpu_steps)
     print("done. Download: modal volume get toolwarden-outputs results ./modal-outputs")

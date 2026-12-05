@@ -58,3 +58,37 @@ def test_wandb_links_from_the_sheet(tmp_path):
     assert "[W&B project](https://wandb.ai/team/toolwarden)" in page
     assert "[run](https://wandb.ai/team/toolwarden/runs/abc) |" in page
     assert "| modernbert-content-v1 | 42 | 0.9 |" in page
+
+
+def test_test_section(tmp_path):
+    row = {"n_pos": 80, "n_neg": 210, "n_failed": 0, "precision": 0.98, "recall": 0.95,
+           "f1": 0.96, "f1_lo": 0.93, "f1_hi": 0.99, "fpr": 0.01, "fpr_lo": 0.0,
+           "fpr_hi": 0.02, "auroc": 0.99, "recall_lo": 0.9, "recall_hi": 1.0}
+    root = tmp_path / "final" / "test"
+    write(root / "tables_mcptox" / "overall_test.csv", [*OVERALL, "recall_lo", "recall_hi"], [
+        {**row, "baseline": "qwen3-0.6b-content-v1"}, {**row, "baseline": "api_judge"}])
+    write(root / "tables_stealthy" / "overall_test.csv", [*OVERALL, "recall_lo", "recall_hi"],
+          [{**row, "n_pos": 30, "n_neg": 5, "recall": 0.6, "fpr": 0.2,
+            "baseline": "qwen3-0.6b-content-v1"}])
+    write(root / "mcnemar.csv", ["guard", "baseline", "n", "guard_accuracy",
+                                 "baseline_accuracy", "guard_only", "baseline_only", "p_value"],
+          [{"guard": "qwen3-0.6b-content-v1", "baseline": "local_judge", "n": 290,
+            "guard_accuracy": 0.99, "baseline_accuracy": 0.9, "guard_only": 30,
+            "baseline_only": 2, "p_value": 1e-7},
+           {"guard": "qwen3-0.6b-content-v1-s1", "baseline": "local_judge", "n": 290,
+            "guard_accuracy": 0.99, "baseline_accuracy": 0.9, "guard_only": 30,
+            "baseline_only": 2, "p_value": 1e-7}])
+    write(root / "seeds.csv", ["group", "runs", "mcptox_f1_mean", "mcptox_f1_std"],
+          [{"group": "qwen3-0.6b-content-v1", "runs": "a b c", "mcptox_f1_mean": 0.96,
+            "mcptox_f1_std": 0.01}])
+    page = results_doc.build(tmp_path)
+    assert page.index("## Test split") < page.index("## Validation split")
+    assert "290 rows (80 malicious, 210 benign)" in page
+    assert "| **qwen3-0.6b-content-v1** | Local judge (Qwen3-8B) | 290 |" in page
+    assert "< 0.0001" in page and "content-v1-s1** | Local" not in page
+    assert "| **qwen3-0.6b-content-v1** | 0.600 [0.900, 1.000] | 18 of 30 | 1 of 5 |" in page
+    assert "| qwen3-0.6b-content-v1 | 3 | 0.960 ± 0.010 |" in page
+
+
+def test_test_section_placeholder(tmp_path):
+    assert "_Not run yet (run `final-test`, then `final-tables`)._" in results_doc.build(tmp_path)
