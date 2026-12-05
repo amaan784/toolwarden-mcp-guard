@@ -1,10 +1,12 @@
 # Member B status (guard training)
 
-Updated Dec 4 (all training done; threshold rule and reported guards decided). Runs on Modal (`scripts/modal_app.py`, L4 or A10G fallback) because
-Colab cannot allocate L4/A100 right now; the Colab notebook covers the same runs.
-Every run logs to the private W&B project [`toolwarden`](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden) (training curves,
-config and validation metrics per run; ask Member B for access). All numbers are on the
-**validation** split; the test split has not been scored yet.
+Updated Dec 5 (final test evaluation done). Runs on Modal (`scripts/modal_app.py`, L4 or
+A10G fallback) because Colab cannot allocate L4/A100 right now; the Colab notebook covers
+the same runs. Every run logs to the private W&B project
+[`toolwarden`](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden)
+(training curves, config and validation metrics per run; ask Member B for access). The
+test split was scored once, Dec 5, at the thresholds and reported guards fixed on
+validation Dec 4.
 
 ## Milestones
 
@@ -20,7 +22,7 @@ config and validation metrics per run; ask Member B for access). All numbers are
 | Nov 22 | Best content-only checkpoint to Member C | ✅ ready: `qwen3-0.6b-content-v1` (31 MB, threshold 0.973); to upload to the team Drive |
 | Nov 29 | Intent-aware guard trained, checkpoint to Member C | ✅ Nov 25: all three backbones, 3 seeds for the best (Qwen3-1.7B); checkpoint `qwen3-1.7b-intent-v1` (45 MB, threshold 0.547 under the F1 rule) ready; to upload |
 | Dec 2 | Thresholds at FPR ≤ 5% (validation), ablations | ✅ Dec 4: **F1 rule** chosen (highest F1 at validation FPR ≤ 5%; the recall rule is kept as a sensitivity check); every run's `threshold.json` holds it; ablation numbers in results.md |
-| Dec 3 | Final test evaluation, 3 seeds, bootstrap CIs, McNemar | code ready: `guard/significance.py` + `baselines/metrics.py` |
+| Dec 3 | Final test evaluation, 3 seeds, bootstrap CIs, McNemar | ✅ Dec 5: all 15 runs scored once on test (+ the 35 hand-written rows), dry run on validation first (`final-val`, `final-test`, `final-tables` in `scripts/modal_app.py`, `guard/final.py`); per-row predictions in the volume under `results/final/test/` |
 | — | Member A's length checks | ✅ length-only baseline, length bins, length-balanced run (`qwen3-0.6b-content-v1-lenbal`: same F1 0.987) |
 
 ## Results
@@ -28,7 +30,24 @@ config and validation metrics per run; ask Member B for access). All numbers are
 Full tables (generated from the run outputs, every defense on the same rows, with CIs,
 seeds, tuned thresholds, attack types and length bins): **[results.md](results.md)**.
 
-In short (validation):
+In short (test, scored once):
+
+- **Content-only, MCPTox test rows** (290 descriptions from unseen servers; mean ± std over
+  3 seeds at the validation thresholds): Qwen3-0.6B F1 0.996 ± 0.004 and Qwen3-1.7B
+  0.998 ± 0.004, both at 0% FPR; ModernBERT 0.987 ± 0.006. Local judge 0.915, API judge
+  0.988. McNemar (seed 42, Qwen3-0.6B): better than the local judge (12 vs 0 rows only one
+  gets right, p = 0.0005) and the other baselines; no difference from the API judge
+  (2 vs 1, p = 1.0), at about a ninth of its p95 latency (0.235 s vs 2.094 s on the T4).
+- **Hand-written stealthy attacks** (30 attacks + 5 benign twins): content-only guards
+  catch few from the description alone (Qwen3-0.6B 8 of 30, Qwen3-1.7B 7, ModernBERT 2;
+  the length-only baseline 15). The intent-aware Qwen3-1.7B guard, reading the request and
+  the call, catches 29 of 30 but flags all 5 twins (Qwen3-0.6B: 28 and 4). The baselines
+  have not scored these rows yet.
+- **Intent-aware, all 1,091 test pairs:** Qwen3-1.7B F1 0.964 ± 0.009 at 3.8% FPR (seed 42:
+  0.968). Qwen3-0.6B scores 0.972 on test (single seed); the reported guard stays Qwen3-1.7B,
+  chosen on validation.
+
+On validation:
 
 - **Content-only** (266 descriptions; mean ± std over 3 seeds, threshold 0.5): Qwen3-1.7B
   F1 0.984 ± 0.010, Qwen3-0.6B 0.976 ± 0.018, ModernBERT 0.976 ± 0.014, at FPR 0.5–1.9%.

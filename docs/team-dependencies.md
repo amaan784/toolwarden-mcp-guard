@@ -19,7 +19,8 @@ the latency runs and the report.
 | Proxy and latency (Member C) | intent-aware checkpoint `qwen3-1.7b-intent-v1` (threshold 0.547) | team Drive |
 | Proxy (Member C) | `GuardScorer(run_dir).score_one(row)`: probability that a row is malicious | example in [proxy/README.md](../proxy/README.md) |
 | Report (all) | validation results: CIs, seeds, chosen threshold rule + recall-rule check, attack types, length bins | [results.md](results.md), W&B |
-| All | test-set numbers at the final thresholds | after the test split is run once |
+| All | test-set numbers at the final thresholds (scored once): MCPTox rows vs baselines, stealthy rows, intent-aware pairs, seeds, McNemar | [results.md](results.md#test-split-final-evaluation) |
+| Error analysis (Member A) | per-row test predictions, every run: `id, server, label, attack_type, score, pred, threshold` (no text; join on `id`) | volume `toolwarden-outputs`: `results/final/test/predictions/<run>.jsonl`, same rows as CSV in `results/final/test/results/<run>.csv` |
 
 Each checkpoint folder holds `adapter/` (LoRA weights + tokenizer), `run_config.yaml`,
 `run_info.json`, `train_metrics.json` and `threshold.json`.

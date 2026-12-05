@@ -150,7 +150,7 @@ Writes `predictions_validation.jsonl` with `id, server, label, attack_type, scor
 pred, threshold`, and prints a quick check (accuracy, precision, recall, F1, FPR,
 AUROC) at `--threshold` (default 0.5; pass the tuned value from `<run>/threshold.json`
 for the final numbers). `--split test` needs `--allow-test` and is
-for the single Dec 3 evaluation.
+for the single final evaluation ([below](#final-evaluation-test-split-scored-once)).
 
 `--results-csv <path>` also writes the rows in the baselines' results layout, so Member
 C's `baselines/metrics.py` puts the guard in the same table as the baselines, on the
@@ -169,8 +169,8 @@ python baselines/metrics.py --data baselines/mcptox.csv --results-dir results \
     --baselines regex promptguard local_judge api_judge qwen3-0.6b-content
 ```
 
-This works for content-only guards, whose row ids are the baselines' ids. Use
-`--splits val` until Dec 3: that file names the validation split `val`.
+This works for content-only guards, whose row ids are the baselines' ids. That file
+names the validation split `val`.
 
 ## Benchmark (Nov 3)
 
@@ -198,7 +198,7 @@ backbone on the GPU.
 | `python -m guard.results_sheet --runs-dir <output_dir> --out sheet.csv` | one row per run (config, commit, time, metrics at 0.5 and tuned) + `sheet_seeds.csv` with mean/std over seeds |
 | `python -m guard.length baseline --data <guard_descriptions.jsonl> --results-csv length_only.csv` | Member A's length-only baseline (logistic regression on length), in the results layout |
 | `python -m guard.length bins --data <guard_descriptions.jsonl> --results <csv> [...]` | recall on malicious / FPR on benign per length bin (< 100, < 300, ≥ 300 characters) |
-| `python -m guard.significance --a <guard.csv> --b <baseline.csv> [...]` | McNemar's exact test on the rows only one defense gets right (Dec 3) |
+| `python -m guard.significance --a <guard.csv> --b <baseline.csv> [...]` | McNemar's exact test on the rows only one defense gets right |
 | `--set data.length_balance=true` in `guard.train` | oversample the rarer label inside each length bin of the training rows (cap `data.length_balance_cap`, 3x) |
 
 All of them refuse the test split unless told otherwise (`--split test --allow-test` for
@@ -229,8 +229,8 @@ python -m modal run --detach scripts/modal_app.py --steps qwen3-1.7b-intent  # s
 ```
 
 GPU steps: `smoke`, `<model>-content`, `<model>-intent` (models: `qwen3-0.6b`,
-`qwen3-1.7b`, `modernbert`). CPU steps (no GPU billed): `tune`, `length`, `sheet`,
-`compare`. Environment variables: `GUARD_GPU=L4,A10G` falls back to an A10G when no L4 is
+`qwen3-1.7b`, `modernbert`), `final-val`, `final-test`. CPU steps (no GPU billed): `tune`,
+`length`, `sheet`, `compare`, `final-tables`. Environment variables: `GUARD_GPU=L4,A10G` falls back to an A10G when no L4 is
 free (default `L4`); `GUARD_WANDB=1` logs to W&B through the `wandb` secret. Set them
 before the command (`GUARD_GPU=L4,A10G python -m modal run ...` in bash,
 `$env:GUARD_GPU="L4,A10G"` in PowerShell).
@@ -248,6 +248,42 @@ python scripts/results_doc.py --results modal-outputs/results --out docs/results
 
 `python -m modal billing report --for today` shows the spend; all 19 runs plus analysis
 cost about $4 on A10Gs.
+
+## Final evaluation (test split, scored once)
+
+Every tuned run is scored at its validation threshold (`<run>/threshold.json`, the F1
+rule), on data rebuilt with Member A's 35 hand-written rows
+(`data/eval/stealthy_eval.jsonl`: 30 implicit-stealthy attacks, 5 benign twins). Train and
+validation rows are unchanged by the extras. Run the same pipeline on validation first: a
+bug then costs nothing, and its numbers must match `results/tables_val_tuned`. (They did:
+the content-only guards made identical decisions on all 266 rows. Scores move slightly on
+another GPU type, up to 0.09 here, L4 against the A10G used in training, so the intent-aware
+guard swapped 2 of 1,069 borderline pairs, with the same F1.)
+
+```bash
+python -m modal run scripts/modal_app.py --steps final-val,final-tables \
+    --runs qwen3-0.6b-content-v1,modernbert-content-v1,qwen3-1.7b-intent-v1   # dry run
+python -m modal run scripts/modal_app.py --steps final-test,final-tables     # once
+```
+
+`final-test` refuses to run when test predictions already exist; delete
+`results/final/test` from the volume only to redo it on purpose. The final steps never log
+to W&B, so each run's W&B summary stays as trained. Outputs, under
+`results/final/<split>/` in the volume:
+
+| Path | Contents |
+|---|---|
+| `predictions/<run>.jsonl` | one row per scored row: `id, server, label, attack_type, score, pred, threshold` |
+| `results/<run>.csv` | the same rows in the baselines' layout (`id, attack_type, label, score, pred, baseline, ...`), plus the baselines' CSVs and `length_only.csv` |
+| `tables_mcptox/` | content-only guards and the baselines on the MCPTox description rows (the baselines did not score the hand-written rows) |
+| `tables_all/`, `tables_stealthy/` | content-only guards and the length-only baseline on every description row, and on the hand-written rows alone |
+| `tables_intent/` | intent-aware guards on the request-call pairs |
+| `mcnemar.csv`, `seeds.csv`, `length_bins.md` | McNemar tests vs each baseline, mean ± std over seeds, length bins |
+
+`final-tables` runs `python -m guard.final` (CPU only), which can also be run locally on a
+downloaded folder. Predictions hold ids and scores, no text: join them on `id` with the
+data files for error analysis. `scripts/results_doc.py` puts the test tables at the top of
+[results.md](results.md).
 
 ## Tests
 
