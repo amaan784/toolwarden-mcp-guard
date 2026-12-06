@@ -17,11 +17,13 @@ The data files must include the hand-written rows (`build_guard_data --extra`). 
 `--root` it writes:
 
     tables_mcptox/    content-only guards next to the baselines on the MCPTox description
-                      rows (the baselines did not score the hand-written rows)
-    tables_all/       content-only guards and the length-only baseline on every description
-                      row, the hand-written stealthy attacks and benign twins included
+                      rows
+    tables_all/       content-only guards, the length-only baseline and every baseline that
+                      scored all the rows, on every description row, the hand-written
+                      stealthy attacks and benign twins included
     tables_stealthy/  the same on the hand-written rows alone (test only)
-    tables_intent/    intent-aware guards on the request-call pairs
+    tables_intent/    intent-aware guards on the request-call pairs, with the intent-aware
+                      baselines in `<baselines-dir>/intent/` that scored all the pairs
     tables_intent_stealthy/  the same on the hand-written pairs alone (test only)
     mcnemar.csv       McNemar test of each content-only guard vs each baseline (MCPTox rows)
     seeds.csv         mean and standard deviation over seeds, per run group and table
@@ -51,6 +53,9 @@ from guard.predict import RESULTS_FIELDS, results_rows
 from guard.significance import mcnemar, read
 
 BASELINES = ("regex", "promptguard", "local_judge", "api_judge")
+# Judges that read the request, description and call (baselines/judges.py), in
+# <baselines-dir>/intent/; their CSVs carry ids, labels and scores only.
+INTENT_BASELINES = ("local_judge_intent", "api_judge_intent")
 LENGTH_ONLY = "length_only"
 HAND_SOURCE = "hand-authored"  # data/eval/stealthy_eval.jsonl
 METRICS_SPLIT = {"validation": "val", "test": "test"}  # metrics.py uses Member A's names
@@ -88,11 +93,20 @@ def guard_runs(results: Path, description_ids: set[str]) -> tuple[list[str], lis
     """(content-only, intent-aware) guard result CSVs in `results`, by their row ids."""
     content, intent = [], []
     for path in sorted(results.glob("*.csv")):
-        if path.stem in (*BASELINES, LENGTH_ONLY):
+        if path.stem in (*BASELINES, *INTENT_BASELINES, LENGTH_ONLY):
             continue
         ids = set(read(path))
         (content if ids <= description_ids else intent).append(path.stem)
     return content, intent
+
+
+def covering(results: Path, names: Iterable[str], data: Path) -> list[str]:
+    """The baselines in `names` whose result CSV in `results` scored every row of the data
+    CSV `data` (metrics.py compares defenses on the rows they all scored)."""
+    with open(data, encoding="utf-8", newline="") as handle:
+        ids = {r["id"] for r in csv.DictReader(handle)}
+    return [n for n in names if (results / f"{n}.csv").exists()
+            and ids <= set(read(results / f"{n}.csv"))]
 
 
 def write_length_only(rows: list[ToolRow], split: str, out: Path) -> None:
@@ -200,6 +214,9 @@ def build(
 
     for name in BASELINES:  # metrics.py reads one folder
         shutil.copy(baselines_dir / f"{name}.csv", results / f"{name}.csv")
+    for name in INTENT_BASELINES:
+        if (baselines_dir / "intent" / f"{name}.csv").exists():
+            shutil.copy(baselines_dir / "intent" / f"{name}.csv", results / f"{name}.csv")
     write_length_only(rows, split, results / f"{LENGTH_ONLY}.csv")
 
     data = root / "data"  # ids, labels and groups only
@@ -208,10 +225,12 @@ def build(
                       [*BASELINES, LENGTH_ONLY, *content])
         metrics_data(rows, split, data / "descriptions.csv")
         metrics_table(data / "descriptions.csv", results, root / "tables_all", split,
-                      [LENGTH_ONLY, *content])
+                      [*covering(results, BASELINES, data / "descriptions.csv"), LENGTH_ONLY,
+                       *content])
         if metrics_data(rows, split, data / "stealthy.csv", lambda r: r.source == HAND_SOURCE):
             metrics_table(data / "stealthy.csv", results, root / "tables_stealthy", split,
-                          [LENGTH_ONLY, *content])
+                          [*covering(results, BASELINES, data / "stealthy.csv"), LENGTH_ONLY,
+                           *content])
         ids = mcptox_ids(mcptox, split)
         write_rows(mcnemar_rows(results, content, [*BASELINES, LENGTH_ONLY], ids),
                    root / "mcnemar.csv")
@@ -221,11 +240,13 @@ def build(
     if intent:
         pair_rows = load_jsonl(pairs)
         metrics_data(pair_rows, split, data / "pairs.csv")
-        metrics_table(data / "pairs.csv", results, root / "tables_intent", split, intent)
+        metrics_table(data / "pairs.csv", results, root / "tables_intent", split,
+                      [*covering(results, INTENT_BASELINES, data / "pairs.csv"), *intent])
         if metrics_data(pair_rows, split, data / "pairs_stealthy.csv",
                         lambda r: r.source == HAND_SOURCE):
             metrics_table(data / "pairs_stealthy.csv", results, root / "tables_intent_stealthy",
-                          split, intent)
+                          split, [*covering(results, INTENT_BASELINES,
+                                            data / "pairs_stealthy.csv"), *intent])
     write_rows(seed_rows(root, split, [*content, *intent]), root / "seeds.csv")
     print(f"wrote the final tables to {root}")
 
