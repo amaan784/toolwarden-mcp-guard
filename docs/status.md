@@ -59,7 +59,7 @@ On validation:
   ModernBERT 0.868 (seed 42). Model size matters here, not for content-only.
 - **Threshold rule (decided Dec 4, validation only):** highest F1 with validation FPR ≤ 5%,
   mid-gap between scores. On all 15 runs it is at least as good as the highest-recall rule
-  (higher F1 on 5, equal on 10), which dragged two Qwen3-1.7B thresholds to 0.0002. Tuned,
+  (higher F1 on 7, equal on 8), which dragged two Qwen3-1.7B thresholds to 0.0002. Tuned,
   3-seed means: content-only Qwen3-0.6B 0.989 (FPR 0.9%), Qwen3-1.7B 0.989 (0.4%),
   ModernBERT 0.982 (1.0%); intent-aware Qwen3-1.7B 0.927 (2.4%).
 - **Reported guards (decided Dec 4):** content-only **Qwen3-0.6B** (tied with Qwen3-1.7B on
