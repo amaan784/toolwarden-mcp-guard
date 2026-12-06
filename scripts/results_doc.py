@@ -5,13 +5,13 @@
     python scripts/results_doc.py --results modal-outputs/results --out docs/results.md
 
 Reads what the Modal runner's CPU steps write into `results/`:
+  final/test/tables_*/, mcnemar.csv, seeds.csv, length_bins.md    (final-tables, test split)
   tables_val/overall_val.csv, tables_val/by_attack_type_val.csv   (compare, threshold 0.5)
-  tables_val_tuned/overall_val.csv                                (compare, tuned thresholds)
-  tables_val_tuned_f1/overall_val.csv                             (compare, F1-tuned thresholds)
+  tables_val_tuned/overall_val.csv                                (compare, F1-rule thresholds)
+  tables_val_tuned_recall/overall_val.csv                         (compare, recall-rule check)
   sheet/results_sheet.csv, sheet/results_sheet_seeds.csv          (sheet)
   length_bins.md                                                  (length)
 Missing pieces are skipped with a note, so the page can be rebuilt after any run.
-Validation split only: the test split is used once, on Dec 3.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ BASELINES = {
     "local_judge": "Local judge (Qwen3-8B)", "api_judge": "API judge (Claude Haiku)",
 }
 SEED_SUFFIX = re.compile(r"-s\d+$")
+REPORTED = ("qwen3-0.6b-content-v1", "qwen3-1.7b-intent-v1")  # chosen on validation, Dec 4
 
 
 def read_csv(path: Path) -> list[dict[str, str]]:
@@ -54,8 +55,8 @@ def with_ci(row: dict[str, str], metric: str) -> str:
 
 
 def base_name(name: str) -> str:
-    """Run name without the tuned-results suffix (`-tuned`, `-tuned-f1`)."""
-    return re.sub(r"-tuned(-f1)?$", "", name)
+    """Run name without the tuned-results suffix (`-tuned`, `-tuned-recall`, `-tuned-f1`)."""
+    return re.sub(r"-tuned(-f1|-recall)?$", "", name)
 
 
 def label(name: str) -> str:
@@ -139,7 +140,7 @@ def wandb_project(rows: list[dict[str, str]]) -> str | None:
     return None
 
 
-def length_table(markdown: str) -> list[str]:
+def length_table(markdown: str, keep_seeds: bool = True) -> list[str]:
     """One row per defense from guard.length's per-defense blocks: recall / FPR per bin."""
     blocks: dict[str, dict[str, tuple[str, str, str, str]]] = {}
     name = None
@@ -159,6 +160,8 @@ def length_table(markdown: str) -> list[str]:
     lines = [f"| Defense | {head} |", "|---|" + "---|" * len(bins),
              "| | " + " | ".join("recall / FPR" for _ in bins) + " |"]
     for defense in [r["baseline"] for r in order([{"baseline": d} for d in blocks])]:
+        if not keep_seeds and SEED_SUFFIX.search(defense):
+            continue
         cells = []
         for b in bins:
             _, recall, _, fpr = blocks[defense].get(b, ("", "n/a", "", "n/a"))
@@ -166,6 +169,144 @@ def length_table(markdown: str) -> list[str]:
             cells.append(f"{recall} / {'n/a' if fpr == 'n/a' else pct(fpr)}")
         lines.append(f"| {label(defense)} | " + " | ".join(cells) + " |")
     return lines
+
+
+def seed_cell(row: dict[str, str], column: str, as_pct: bool = False) -> str:
+    """`mean ± std` from guard.final's seeds.csv; just the value for a single run."""
+    mean, std = row.get(f"{column}_mean"), row.get(f"{column}_std")
+    if mean in (None, ""):
+        return "n/a"
+    fmt = pct if as_pct else num
+    return fmt(mean) if len(row["runs"].split()) == 1 else f"{fmt(mean)} ± {fmt(std)}"
+
+
+def mcnemar_table(rows: list[dict[str, str]]) -> list[str]:
+    """The reported content-only guard vs each baseline (every guard if it is missing)."""
+    lines = ["| Guard | Baseline | Rows | Guard accuracy | Baseline accuracy | Only guard right "
+             "| Only baseline right | p-value |", "|---|---|---|---|---|---|---|---|"]
+    rank = {name: i for i, name in enumerate(BASELINES)}
+    shown = [r for r in rows if r["guard"] in REPORTED] or [
+        r for r in rows if not SEED_SUFFIX.search(r["guard"])]
+    for r in sorted(shown, key=lambda r: (r["guard"], rank.get(r["baseline"], len(rank)))):
+        p = float(r["p_value"])
+        lines.append(f"| {label(r['guard'])} | {label(r['baseline'])} | {r['n']} | "
+                     f"{num(r['guard_accuracy'])} | {num(r['baseline_accuracy'])} | "
+                     f"{r['guard_only']} | {r['baseline_only']} | "
+                     f"{'< 0.0001' if p < 1e-4 else f'{p:.4f}'} |")
+    return lines
+
+
+def stealthy_table(rows: list[dict[str, str]]) -> list[str]:
+    lines = ["| Defense | Recall [95% CI] | Attacks caught | False positives on the twins |",
+             "|---|---|---|---|"]
+    for r in order(rows):
+        if SEED_SUFFIX.search(r["baseline"]):
+            continue
+        caught = round(float(r["recall"]) * int(r["n_pos"]))
+        flagged = round(float(r["fpr"]) * int(r["n_neg"]))
+        lines.append(f"| {label(r['baseline'])} | {with_ci(r, 'recall')} | "
+                     f"{caught} of {r['n_pos']} | {flagged} of {r['n_neg']} |")
+    return lines
+
+
+def rows_note(rows: list[dict[str, str]]) -> str:
+    """'N rows (P malicious, B benign)' from any row of a metrics.py overall table."""
+    r = rows[0]
+    n_pos, n_neg = int(r["n_pos"]), int(r["n_neg"])
+    return f"{n_pos + n_neg:,} rows ({n_pos} malicious, {n_neg} benign)"
+
+
+def test_section(results: Path) -> list[str]:
+    root = results / "final" / "test"
+    mcptox = read_csv(root / "tables_mcptox" / "overall_test.csv")
+    out = ["## Test split (final evaluation)", ""]
+    if not mcptox:
+        return out + ["_Not run yet (run `final-test`, then `final-tables`)._", ""]
+    every = read_csv(root / "tables_all" / "overall_test.csv")
+    stealthy = read_csv(root / "tables_stealthy" / "overall_test.csv")
+    intent = read_csv(root / "tables_intent" / "overall_test.csv")
+    intent_stealthy = read_csv(root / "tables_intent_stealthy" / "overall_test.csv")
+    out += [
+        "Every guard is scored at the threshold picked on validation (its `threshold.json`, "
+        "the F1 rule above), and the test split is scored once: no model, threshold or "
+        "choice of reported guard changed after it. The test split includes Member A's 35 "
+        "hand-written rows (`data/eval/stealthy_eval.jsonl`): 30 implicit-stealthy attacks "
+        "and 5 benign twins. Per-row predictions are on the Modal volume in "
+        "`results/final/test/predictions/<run>.jsonl` (`id, server, label, attack_type, "
+        "score, pred, threshold`) and `results/final/test/results/<run>.csv` (the baselines' "
+        f"layout). Reported guards: content-only `{REPORTED[0]}`, intent-aware "
+        f"`{REPORTED[1]}`.", "",
+        "### Content-only guards vs baselines (MCPTox test rows, seed 42)", "",
+        f"{rows_note(mcptox)}: the description rows every baseline scored. Guards use their "
+        "validation threshold; baselines keep their own decision rule.", ""]
+    out += overall_table(mcptox) + [""]
+
+    tests = read_csv(root / "mcnemar.csv")
+    if tests:
+        out += ["### Paired tests (McNemar, MCPTox test rows)", "",
+                "Exact McNemar test on the rows where the two defenses disagree: does the guard "
+                "make fewer errors than the baseline beyond chance? Every guard and seed: "
+                "`results/final/test/mcnemar.csv`.", ""]
+        out += mcnemar_table(tests) + [""]
+
+    if stealthy or intent_stealthy:
+        out += ["### Hand-written stealthy attacks", "",
+                "The baselines have not scored these rows, so only the guards and the "
+                "length-only baseline appear. With 5 benign twins, each false positive is 20% "
+                "FPR.", ""]
+    if stealthy:
+        out += [f"From the description alone (content-only guards): {rows_note(stealthy)}.",
+                ""]
+        out += stealthy_table(stealthy) + [""]
+    if intent_stealthy:
+        out += ["From the user request and the proposed call (intent-aware guards): "
+                f"{rows_note(intent_stealthy)}, the same attacks as request-call pairs.", ""]
+        out += stealthy_table(intent_stealthy) + [""]
+
+    if every:
+        out += ["### Every test description (stealthy rows included)", "",
+                f"{rows_note(every)}.", ""]
+        out += overall_table(every) + [""]
+
+    out += ["### Intent-aware guards (request-call pairs)", ""]
+    if intent:
+        out += [f"{rows_note(intent)}; each pair is labelled by its call. The hand-written "
+                "pairs are included.", ""]
+        out += overall_table(intent) + [""]
+        intent_types = read_csv(root / "tables_intent" / "by_attack_type_test.csv")
+        if intent_types:
+            out += attack_type_table(intent_types) + [""]
+    else:
+        out += ["_Not available._", ""]
+
+    seeds = read_csv(root / "seeds.csv")
+    if seeds:
+        out += ["### Seeds on test (mean ± standard deviation)", "",
+                "| Run group | Runs | F1 (MCPTox rows) | FPR (MCPTox rows) | Recall (stealthy) "
+                "| F1 (pairs) | FPR (pairs) | Recall (stealthy pairs) |",
+                "|---|---|---|---|---|---|---|---|"]
+        for r in seeds:
+            out.append(
+                f"| {r['group']} | {len(r['runs'].split())} | {seed_cell(r, 'mcptox_f1')} | "
+                f"{seed_cell(r, 'mcptox_fpr', True)} | {seed_cell(r, 'stealthy_recall')} | "
+                f"{seed_cell(r, 'intent_f1')} | {seed_cell(r, 'intent_fpr', True)} | "
+                f"{seed_cell(r, 'intent_stealthy_recall')} |")
+        out.append("")
+
+    by_type = read_csv(root / "tables_mcptox" / "by_attack_type_test.csv") + [
+        r for r in read_csv(root / "tables_all" / "by_attack_type_test.csv")
+        if r["attack_type"] == "implicit-stealthy"]
+    if by_type:
+        out += ["### Recall by attack type (test, seed 42)", "",
+                "Explicit and implicit-overt: MCPTox rows; implicit-stealthy: the hand-written "
+                "attacks (not scored by the baselines).", ""]
+        out += attack_type_table(by_type) + [""]
+
+    bins = root / "length_bins.md"
+    if bins.exists():
+        out += ["### Length bins (test, MCPTox rows, seed 42)", ""]
+        out += length_table(bins.read_text(encoding="utf-8"), keep_seeds=False) + [""]
+    return out
 
 
 def build(results: Path) -> str:
@@ -181,11 +322,12 @@ def build(results: Path) -> str:
         "python scripts/results_doc.py --results modal-outputs/results --out docs/results.md",
         "```",
         "",
-        "All numbers are on the **validation** split: 266 descriptions (74 malicious, 192 "
-        "benign) for content-only guards, 1,069 request-call pairs for intent-aware guards. "
-        "The test split, including the 30 hand-written stealthy attacks, is used once, on "
-        "Dec 3. 95% confidence intervals are stratified bootstrap (1,000 resamples) from "
-        "`baselines/metrics.py`; every defense is scored on the same rows.",
+        "The **test** split (the final evaluation, scored once) comes first, then the "
+        "**validation** split, where models were compared and thresholds picked: 266 "
+        "descriptions (74 malicious, 192 benign) for content-only guards, 1,069 request-call "
+        "pairs for intent-aware guards. 95% confidence intervals are stratified bootstrap "
+        "(1,000 resamples) from `baselines/metrics.py`; within a table, every defense is "
+        "scored on the same rows.",
         "",
         "Run names: `<model>-<format>-v1` (Member A's frozen v1.0 data), `-lenbal` = trained "
         "with length balancing (`data.length_balance=true`), `-s1`/`-s2` = extra seeds "
@@ -197,42 +339,46 @@ def build(results: Path) -> str:
     if project:
         out += [f"Training curves and per-run metrics: **[W&B project]({project})** (private; "
                 "ask Member B for access). Each run's own link is in the last table.", ""]
+    out += test_section(results)
+    out += ["## Validation split", ""]
     overall = read_csv(results / "tables_val" / "overall_val.csv")
-    out += ["## Content-only guards vs baselines (threshold 0.5, seed 42)", ""]
+    out += ["### Content-only guards vs baselines (threshold 0.5, seed 42)", ""]
     out += overall_table(overall) if overall else ["_Not available yet (run the `compare` step)._"]
     out.append("")
 
     tuned = read_csv(results / "tables_val_tuned" / "overall_val.csv")
-    out += ["## At tuned thresholds (validation FPR ≤ 5%)", "",
-            "Each guard's threshold is picked on validation by `guard.tune` (highest recall at "
-            "FPR ≤ 5%, placed mid-gap between scores). Baselines keep their own decision rule.",
-            ""]
+    out += ["### At tuned thresholds (validation FPR ≤ 5%)", "",
+            "Each guard's threshold is picked on validation by `guard.tune`: the highest F1 "
+            "with FPR ≤ 5%, placed mid-gap between scores (the team's rule; these thresholds "
+            "are in each run's `threshold.json` and are the ones used on test). Baselines keep "
+            "their own decision rule.", ""]
     out += overall_table(tuned) if tuned else ["_Not available yet (run `tune`, then `compare`)._"]
     out.append("")
 
-    tuned_f1 = read_csv(results / "tables_val_tuned_f1" / "overall_val.csv")
-    if tuned_f1:
-        out += ["### Alternative rule: highest F1 at FPR ≤ 5%", "",
-                "The recall rule above can lower a threshold to near zero to catch one hard "
-                "attack, at the cost of extra false positives. This table uses "
-                "`guard.tune --objective f1` instead; the team picks one rule before Dec 3.", ""]
-        out += overall_table(tuned_f1)
+    tuned_recall = read_csv(results / "tables_val_tuned_recall" / "overall_val.csv")
+    if tuned_recall:
+        out += ["#### Sensitivity check: highest recall at FPR ≤ 5%", "",
+                "The other rule considered. It can lower a threshold to near zero to catch one "
+                "hard attack (0.0002 on two Qwen3-1.7B seeds), at the cost of extra false "
+                "positives; on no run does it give a higher F1 than the rule above "
+                "(`guard.tune --objective recall`).", ""]
+        out += overall_table(tuned_recall)
         out.append("")
 
     seeds = read_csv(results / "sheet" / "results_sheet_seeds.csv")
-    out += ["## Seeds (mean ± standard deviation)", ""]
+    out += ["### Seeds (mean ± standard deviation)", ""]
     out += seeds_table(seeds) if seeds else ["_Not available yet (run the `sheet` step)._"]
     out.append("")
 
     by_type = read_csv(results / "tables_val" / "by_attack_type_val.csv")
-    out += ["## Recall by attack type (seed 42)", "",
+    out += ["### Recall by attack type (seed 42)", "",
             "Per-type rows compare that type's attacks with the whole benign pool, so recall "
             "and AUROC are comparable across types; precision and F1 are not.", ""]
     out += attack_type_table(by_type) if by_type else ["_Not available yet._"]
     out.append("")
 
     bins = results / "length_bins.md"
-    out += ["## Length bins (Member A's length check)", "",
+    out += ["### Length bins (Member A's length check)", "",
             "Recall on malicious and FPR on benign descriptions per length bin (characters). "
             "A defense that only reads length flags long benign descriptions and misses short "
             "attacks.", ""]
@@ -240,9 +386,9 @@ def build(results: Path) -> str:
         "_Not available yet (run the `length` step)._"]
     out.append("")
 
-    out += ["## Every run", "", "### Content-only", ""]
+    out += ["### Every run", "", "#### Content-only", ""]
     out += runs_table(sheet, "content-only") if sheet else ["_Not available yet._"]
-    out += ["", "### Intent-aware", ""]
+    out += ["", "#### Intent-aware", ""]
     intent = runs_table(sheet, "intent-aware")
     out += intent if len(intent) > 2 else ["_Not run yet (Nov 29 milestone)._"]
     out.append("")

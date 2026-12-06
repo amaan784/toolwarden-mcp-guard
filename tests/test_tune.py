@@ -23,7 +23,7 @@ ROWS = records(
 
 def test_picks_highest_recall_within_the_fpr_cap():
     # FPR <= 5% of 20 benign allows exactly one false positive (the 0.95 benign row).
-    choice = pick_threshold(ROWS, max_fpr=0.05)
+    choice = pick_threshold(ROWS, max_fpr=0.05, objective="recall")
     # Same decisions anywhere in (0.19, 0.4]: the threshold sits mid-gap.
     assert choice["threshold"] == pytest.approx(0.295)
     assert choice["metrics"]["recall"] == 1.0 and choice["metrics"]["fpr"] == 0.05
@@ -47,11 +47,18 @@ def test_tune_writes_threshold_json_and_tuned_results(tmp_path, capsys):
     with open(run / "predictions_validation.jsonl", "w", encoding="utf-8") as handle:
         handle.writelines(json.dumps(r) + "\n" for r in ROWS)
     assert load_threshold(run) is None
-    choice = tune(run)
+    choice = tune(run)  # default: the F1 rule, written to threshold.json
+    assert choice["objective"] == "f1"
     assert load_threshold(run) == pytest.approx(choice["threshold"])
     main(["--run-dir", str(run), "--results-dir", str(tmp_path / "results")])
     assert "recall 1.000, FPR 0.050" in capsys.readouterr().out
     assert (tmp_path / "results" / "qwen3-0.6b-content-v1-tuned.csv").exists()
+    # The recall rule goes to its own files and leaves threshold.json alone.
+    main(["--run-dir", str(run), "--objective", "recall",
+          "--results-dir", str(tmp_path / "results")])
+    assert json.loads((run / "threshold_recall.json").read_text())["objective"] == "recall"
+    assert json.loads((run / "threshold.json").read_text())["objective"] == "f1"
+    assert (tmp_path / "results" / "qwen3-0.6b-content-v1-tuned-recall.csv").exists()
 
 
 def test_missing_predictions_are_reported(tmp_path):
