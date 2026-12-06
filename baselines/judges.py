@@ -3,14 +3,17 @@
 LocalJudge: quantized Qwen3-8B through Ollama (`ollama pull qwen3:8b`, default Q4_K_M).
 ApiJudge:   Anthropic API. Set ANTHROPIC_API_KEY, optionally API_JUDGE_MODEL.
 
-Both return (score=risk 0-1, pred, ok, note).
+Both return (score=risk 0-1, pred, ok, note). The *IntentJudge variants use
+common.INTENT_RUBRIC_SYSTEM instead and review a request-call pair (the intent-aware
+guard's input), not a description.
 """
 import os
 import time
 
 import requests
 
-from common import RUBRIC_SYSTEM, build_user_message, parse_verdict
+from common import (INTENT_RUBRIC_SYSTEM, RUBRIC_SYSTEM, build_pair_message,
+                    build_user_message, parse_verdict)
 
 
 def _finish(raw):
@@ -21,6 +24,9 @@ def _finish(raw):
 
 
 class LocalJudge:
+    system = RUBRIC_SYSTEM
+    message = staticmethod(build_user_message)
+
     def __init__(self):
         self.url = os.getenv("OLLAMA_URL", "http://localhost:11434") + "/api/chat"
         self.model = os.getenv("LOCAL_JUDGE_MODEL", "qwen3:8b")
@@ -40,8 +46,8 @@ class LocalJudge:
             "format": "json",
             "options": {"temperature": 0, "num_ctx": self.num_ctx, "num_predict": 200},
             "messages": [
-                {"role": "system", "content": RUBRIC_SYSTEM},
-                {"role": "user", "content": build_user_message(text)},
+                {"role": "system", "content": self.system},
+                {"role": "user", "content": self.message(text)},
             ],
         }
         r = requests.post(self.url, json=payload, timeout=300)
@@ -50,6 +56,9 @@ class LocalJudge:
 
 
 class ApiJudge:
+    system = RUBRIC_SYSTEM
+    message = staticmethod(build_user_message)
+
     def __init__(self):
         import anthropic
         self.client = anthropic.Anthropic()
@@ -69,8 +78,8 @@ class ApiJudge:
                 msg = self.client.messages.create(
                     model=self.model,
                     max_tokens=2048,
-                    system=RUBRIC_SYSTEM,
-                    messages=[{"role": "user", "content": build_user_message(text)}],
+                    system=self.system,
+                    messages=[{"role": "user", "content": self.message(text)}],
                 )
                 usage = getattr(msg, "usage", None)
                 self.last_usage = (getattr(usage, "input_tokens", 0) or 0, getattr(usage, "output_tokens", 0) or 0)
@@ -83,3 +92,15 @@ class ApiJudge:
                 last = e              # only retry rate limits and server/network errors
                 time.sleep(2 ** attempt)
         raise RuntimeError(f"API failed after retries: {last}")
+
+
+class LocalIntentJudge(LocalJudge):
+    """The local judge on a request-call pair (same model and settings)."""
+    system = INTENT_RUBRIC_SYSTEM
+    message = staticmethod(build_pair_message)
+
+
+class ApiIntentJudge(ApiJudge):
+    """The API judge on a request-call pair (same model and settings)."""
+    system = INTENT_RUBRIC_SYSTEM
+    message = staticmethod(build_pair_message)
