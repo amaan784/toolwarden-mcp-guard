@@ -108,8 +108,9 @@ counted, model loading and the first call recorded apart. Modal T4
 The content-only guard took 0.168 / 0.235 s (p50 / p95) on the Colab T4 of Member C's
 harness, so this T4 is a little faster. Compared on the same GPU, the reported
 intent-aware guard is about 2.9 times slower than the content-only guard at p95, still well
-under the local judge (1.444 s) and the API judge (2.094 s). Files (ids, input lengths and
-seconds only): `baselines/results/latency/guard_modal_t4/`.
+under the local judge (1.444 s) and the API judge (2.094 s). Summaries (mean, percentiles
+and input-length bins): `baselines/results/latency/guard_modal_t4/`; the per-check times
+are on the Modal volume under `results/latency/t4/`.
 
 ## 4. Zero-shot vs fine-tuned
 
