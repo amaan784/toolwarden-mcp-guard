@@ -26,6 +26,22 @@ the poisoned FileSystem server and the proxy. Compares, over N runs each:
 | intent | guard v1 intent-aware: judges every call against the user's request |
 | both | content-only on the tool list + intent-aware on calls |
 
+## Which sections do I run?
+
+| Section | What it does | For the live demo page | For the 10-run comparison table |
+|---|---|---|---|
+| 1 to 4b | GPU check, clone the repo, install, find the checkpoints on Drive, download the MCPTox decoy | yes | yes |
+| 5 | Sanity check: scores the poisoned and a normal description with guard v1 alone (no proxy, no agent), to see that the checkpoint loads | optional | optional |
+| 6 | Installs Ollama and pulls `qwen3:8b` (the agent) | yes | yes |
+| 6b | Warm-up: loads `qwen3:8b` on the GPU and keeps it there | yes | recommended |
+| 7 | The repo's test suites (fake guard, no GPU needed, about 5 minutes) | no | no |
+| 8 | The comparison: 10 runs each of direct / content / intent / both | no | yes |
+| 9 | Summary table of the runs of section 8 | no | yes |
+| 10 | Zips and downloads the results of section 8 | no | yes |
+| 11 | The demo page (choose proxy or not, the guard, run live) | the goal | no |
+
+Do not run sections 8 and 11 at the same time: they share the GPU.
+
 **Runtime:** GPU, T4 is fine. **Do not use this notebook for latency numbers**: Ollama and the guard share the GPU.
 The latency harness runs in its own session.
 
@@ -180,6 +196,17 @@ print("Ollama is up")
 !ollama list
 """)
 
+md("""
+## 6b. Warm up the agent model
+
+The first call after a pause makes Ollama load `qwen3:8b` on the GPU, which takes 2 to 3 minutes (a live run would look stuck).
+This loads it now and keeps it for an hour. The `PROCESSOR` column of `ollama ps` should say `100% GPU`.
+""")
+code("""
+!curl -s http://localhost:11434/api/generate -d '{"model":"qwen3:8b","prompt":"hi","stream":false,"keep_alive":"60m"}' | head -c 200
+!ollama ps
+""")
+
 md("## 7. Test suites (no GPU needed; about 5 minutes)")
 code("""
 %cd /content/toolwarden-mcp-guard/proxy
@@ -257,6 +284,13 @@ md("""
 Starts the demo page inside the notebook: choose the setup (without proxy / with proxy / both), the guard (guard v1 is
 available here) and press **Run**. Run this after the cells above (it needs `CONTENT_RUN`, Ollama and the repo).
 Stop the page by interrupting this cell or restarting the runtime.
+
+**Browser:** use Chrome (or Firefox). On Safari the page stays blank because Safari blocks the third-party cookies Colab needs:
+turn off *Settings > Privacy > Prevent cross-site tracking*, reload the notebook, and use the link from
+`output.serve_kernel_port_as_window(8765)` if the embedded frame stays empty.
+
+**Before the first run**, check that section 6b printed `100% GPU` in `ollama ps`. Without the warm-up, the first run waits 2 to 3 minutes for the model to load.
+If you run this cell twice, first stop the old server with `!pkill -f ui/server.py`.
 """)
 code("""
 import subprocess, sys, time

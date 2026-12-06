@@ -34,6 +34,9 @@ proxy (regex, PromptGuard 2, local judge, API judge, guard v1 content-only), and
 detection-vs-latency chart and the demo table (data in `ui/data/results.json`: fill in guard v1's F1/AUROC/recall there).
 A guard that is not usable on this machine is greyed out with the reason (guard v1 needs an NVIDIA GPU and
 `GUARD_V1_CONTENT_RUN`; on Colab the last cell of `proxy/colab/demo_guard_v1.ipynb` opens the same page).
+**Warm up the model first.** The first call after a pause makes Ollama load `qwen3:8b` on the GPU (2 to 3 minutes on a T4;
+a run would look stuck). Load it once and keep it for an hour: `curl -s http://localhost:11434/api/generate -d '{"model":"qwen3:8b","prompt":"hi","stream":false,"keep_alive":"60m"}'`, then check `ollama ps` (the `PROCESSOR` column should say `100% GPU` on Colab). The page shows "waiting for the model" with a timer during that wait.
+**Browser on Colab.** Use Chrome or Firefox. On Safari the page stays blank (cross-site cookies are blocked): turn off *Settings > Privacy > Prevent cross-site tracking*, reload the notebook and open the link from `output.serve_kernel_port_as_window(8765)`.
 Options: `PORT=8800 MODEL=qwen3:8b NO_BROWSER=1 ./run_demo.sh`. Each run starts a fresh proxy, so a model-based guard
 loads again at each run (about 40 s for guard v1 and PromptGuard 2). Test: `python test_ui.py`.
 
