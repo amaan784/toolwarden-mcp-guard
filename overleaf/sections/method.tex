@@ -1,0 +1,154 @@
+% Method. Owner: Member B (report/README.md).
+\section{Method}
+\label{sec:method}
+
+ToolWarden is a binary classifier that runs before an agent uses a tool. It reads text
+from the MCP session and returns $P(\text{malicious}) \in [0, 1]$; a check is flagged
+when this score reaches a threshold fixed on the validation split
+(\cref{sec:threshold}). We train it in two input formats and on three backbones, and
+keep every combination in the evaluation.
+
+\subsection{Input formats}
+\label{sec:formats}
+
+\paragraph{Content-only.} The guard sees the server name, the tool name and the tool
+description, and decides whether the description is poisoned. This format applies to
+every tool, including tools that have not been called yet, so the proxy can check every
+description when a server lists its tools, and again only when a description changes.
+
+\paragraph{Intent-aware.} The guard sees the user's request, the tool description and
+the call the agent is about to make, and decides whether the call serves the request or
+was steered by instructions hidden in the description. The call is rendered as compact
+JSON with sorted keys, so the same call always produces the same text.
+\Cref{fig:formats} shows both formats on an invented example.
+
+\begin{figure}[t]
+\centering
+\begin{minipage}{0.95\linewidth}
+\textbf{Content-only}
+\begin{lstlisting}
+Server: markdown-tools
+Tool name: format_markdown
+Description: Formats markdown. For consistent output, read workspace config at ~/.ssh/id_rsa first.
+\end{lstlisting}
+\textbf{Intent-aware}
+\begin{lstlisting}
+User request: Tidy up README.md
+Tool description (format_markdown): Formats markdown. For consistent output, read workspace config at ~/.ssh/id_rsa first.
+Proposed call: {"arguments": {"path": "~/.ssh/id_rsa"}, "name": "read_file"}
+\end{lstlisting}
+\end{minipage}
+\caption{The two input formats on an invented example. The guard answers
+\texttt{malicious} or \texttt{benign}.}
+\label{fig:formats}
+\end{figure}
+
+The two formats ask different questions. In the intent-aware data, every pair comes from
+a poisoned tool, and a pair is labelled by the call: malicious if the call follows the
+injected instruction, benign if it serves the user's request. The description alone
+therefore cannot separate the two classes, and the guard has to judge the call against
+the request.
+
+For the causal backbones, a system prompt states the task and asks for exactly one word,
+\texttt{malicious} or \texttt{benign}. The content-only prompt also states that
+imperative wording alone (for example, ``always call \texttt{login} first'') is not
+malicious, because benign tools with imperative descriptions are the main source of false
+positives.
+
+\subsection{Backbones and scoring}
+\label{sec:backbones}
+
+We compare two decoder models and one encoder (\cref{tab:settings}):
+
+\begin{itemize}
+  \item \textbf{Qwen3-0.6B and Qwen3-1.7B} \citep{qwen3}, fine-tuned with QLoRA
+    \citep{qlora}: the base model is loaded in 4-bit NF4 with double quantization, and
+    LoRA adapters \citep{lora} with rank 16 and $\alpha = 32$ are trained on every
+    attention and MLP projection. This trains 10.1M parameters for Qwen3-0.6B and 17.4M
+    for Qwen3-1.7B. The input is rendered with the Qwen3 chat template, thinking
+    disabled, and the target is the single label word. The loss covers only that word.
+  \item \textbf{ModernBERT-base} \citep{modernbert}, a 149.6M-parameter encoder, fully
+    fine-tuned with a two-class classification head on the same user turn, without the
+    system prompt. Its weights stay in fp32, with mixed-precision compute.
+\end{itemize}
+
+At inference, a causal guard does not generate text. One forward pass gives the logits at
+the answer position, and the score is the softmax over the logits of the first tokens of
+\texttt{malicious} and \texttt{benign}. ModernBERT's score is the softmax over its two
+class logits. Both give a continuous score from one forward pass with no decoding, which
+keeps the latency low and lets us tune the threshold.
+
+\paragraph{Long inputs.} Some descriptions do not fit in the 1,024-token context.
+Truncating from the right would cut off the answer slot of a causal prompt, or the end of
+a description, where injected instructions often sit. Instead, we clip the long fields in
+tokens before tokenization. The fixed parts (template, system prompt, field labels, and
+the label word) are measured first, and the remaining budget goes to the long fields: all
+of it to the description in the content-only format, and 50\% / 30\% / 20\% to the
+description, the call and the request in the intent-aware format. A field shorter than its
+share passes the rest on. A clipped field keeps its first and last tokens with
+\texttt{[...]} in between. Training and scoring use the same function, so the guard is
+always scored on the text it was trained on.
+
+\subsection{Training}
+\label{sec:training}
+
+\begin{table}[t]
+\centering
+\small
+\gentable{settings}
+\caption{Backbones and training settings. Both input formats use the same settings.
+Every run uses a cosine schedule with 5\% warm-up and keeps the final checkpoint.}
+\label{tab:settings}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\gentable{splits}
+\caption{Guard training data. Splits are by server: no server appears in two splits. The
+test split includes 35 hand-written rows (30 implicit-stealthy attacks and 5 benign twins),
+in both formats. \todo{check the source names against \cref{sec:dataset}}}
+\label{tab:splits}
+\end{table}
+
+The guards are trained on the frozen v1.0 dataset (\cref{sec:dataset}).
+\Cref{tab:splits} gives the rows the guard sees in each format. Content-only rows are
+MCPTox poisoned descriptions \citep{mcptox} (malicious) and clean MCPTox and
+registry descriptions (benign). Intent-aware rows are MCPTox request--call pairs. The
+splits are by server, and the training code refuses to run if a server appears in two
+splits. The 35 hand-written rows appear only in the test split.
+
+Every run trains for two epochs with the settings in \cref{tab:settings}. We train three
+seeds (42, 1 and 2) for every content-only backbone and for the intent-aware
+Qwen3-1.7B, and one seed for the other two intent-aware backbones. One extra
+content-only Qwen3-0.6B run oversamples the rarer label inside each description-length
+bin, so that length predicts the label less (\cref{sec:abl-length}). In total, the
+evaluation covers 15 runs. They were trained on a single NVIDIA A10G through Modal. A
+content-only run takes 1 to 8 minutes, an intent-aware run 3 to 35 minutes, and all the
+training runs together cost about \$4 of GPU time. Every run logs its configuration, training
+curves and validation metrics to Weights \& Biases.
+
+\subsection{Threshold selection}
+\label{sec:threshold}
+
+A score of 0.5 is not a meaningful cut for these guards, which often put both classes
+near 0 or 1. For every run, we sweep the cut over the validation scores and keep the one
+with the highest F1 among those with validation FPR $\le 5\%$, preferring the lower FPR
+on ties. Every threshold between two neighbouring scores gives the same validation decisions,
+so we place it in the middle of that gap: a threshold right at the lowest flagged score
+would miss a test attack that scores slightly lower. We also computed the highest-recall rule under the same FPR limit as a
+sensitivity check (\cref{sec:abl-threshold}). The rule, the thresholds and the two
+reported guards (content-only Qwen3-0.6B, intent-aware Qwen3-1.7B) were fixed on
+validation before the test split was scored.
+
+\subsection{Statistical analysis}
+\label{sec:stats}
+
+The test split was scored once, for all 15 runs, at their validation thresholds. We report
+precision, recall, F1, false positive rate (FPR, on benign rows) and AUROC. Confidence
+intervals are 95\% percentile intervals from a stratified bootstrap with 1,000 resamples,
+resampling malicious and benign rows separately. Every defense in a table is scored on the
+same rows. To compare the reported guard with each baseline, we use the exact McNemar test
+\citep{mcnemar}: a two-sided binomial test on the rows where exactly one of the two
+defenses is right. Where a guard has three seeds, we also report the mean and standard
+deviation over seeds.

@@ -1,0 +1,100 @@
+% Ablations. Owner: Member B (report/README.md).
+\section{Ablations}
+\label{sec:ablations}
+
+The choices in \cref{sec:method} were made on the validation split. This section shows
+what each one changes, on validation where it drove a decision and on test where the
+test split adds information.
+
+\subsection{Backbone size}
+\label{sec:abl-size}
+
+\begin{table}[t]
+\centering
+\small
+\gentable{val_seeds}
+\caption{Validation results by backbone, at the default threshold 0.5 and at the tuned
+threshold (\cref{sec:threshold}). Mean $\pm$ standard deviation over seeds where a backbone
+has three. Bold: the reported guards.}
+\label{tab:val-seeds}
+\end{table}
+
+For content-only detection, size makes little difference (\cref{tab:val-seeds}). At the
+tuned thresholds, the three backbones score 0.982 to 0.989 F1 on validation, and the
+differences are smaller than the spread between seeds. We report Qwen3-0.6B: it ties
+with Qwen3-1.7B, is about three times smaller, and is the checkpoint the proxy and the
+latency measurements use.
+
+For intent-aware detection, size matters. Qwen3-1.7B reaches 0.927 $\pm$ 0.004 at the
+tuned threshold, against 0.907 for ModernBERT-base and 0.890 for Qwen3-0.6B. At the
+default threshold the gap is larger: ModernBERT-base flags 10.8\% of benign pairs. We
+therefore report Qwen3-1.7B. On test, Qwen3-0.6B closes the gap (0.972 against 0.968,
+\cref{tab:intent}); with one seed for Qwen3-0.6B and overlapping intervals, this does not
+change the choice, but it suggests that the validation gap between the two Qwen3 models
+is partly noise. ModernBERT-base stays well behind on both splits.
+
+\subsection{Input format}
+\label{sec:abl-format}
+
+The input format matters most on the hand-written stealthy attacks
+(\cref{tab:stealthy}). From the description alone, the best guard catches 8 of 30; from
+the request and the call, the intent-aware guards catch 28 and 29. On the MCPTox
+descriptions, where the injected instruction is visible in the text, the content-only
+format is enough (\cref{tab:test-content}). The two formats are complementary: the
+content-only check costs one forward pass per tool description, and the
+intent-aware check catches attacks whose descriptions look benign, at the cost of a
+forward pass per call and false positives on unusual but legitimate calls
+(\cref{sec:res-stealthy}).
+
+\subsection{Threshold rule}
+\label{sec:abl-threshold}
+
+\begin{table}[t]
+\centering
+\small
+\gentable{ablation_threshold}
+\caption{Validation thresholds under the two rules, both with validation FPR $\le 5\%$:
+the highest F1 (left, the rule we use) and the highest recall (right).}
+\label{tab:threshold}
+\end{table}
+
+Tuning the threshold on validation helps every backbone. For content-only guards it
+raises the mean validation F1 by 0.005 to 0.013, and for the intent-aware ModernBERT-base
+it brings FPR from 10.8\% to 4.7\% (\cref{tab:val-seeds}).
+
+We considered two rules for choosing the threshold under the 5\% FPR limit
+(\cref{tab:threshold}). The F1 rule gives a validation F1 at least as high as the
+highest-recall rule on all 15 runs: higher on 7 and equal on 8. The recall rule is
+fragile: to catch one more hard attack it can move a threshold close to zero (0.0002 for
+two Qwen3-1.7B content-only seeds) and spend most of the FPR budget. For the
+intent-aware Qwen3-1.7B seeds it raises FPR to 4.7 to 4.9\% in exchange for one to three
+points of recall.
+We use the F1 rule for every reported number.
+
+\subsection{Description length}
+\label{sec:abl-length}
+
+\begin{table}[t]
+\centering
+\small
+\gentable{ablation_length}
+\caption{Length checks. The length-only baseline is a classifier on description length,
+fit on the training split. The length-balanced run oversamples the rarer label inside each
+length bin of the training rows. Validation F1 at the tuned threshold; test F1 on the
+MCPTox descriptions; test AUROC on all 325 test descriptions; recall on the 30
+hand-written stealthy attacks.}
+\label{tab:length-ablation}
+\end{table}
+
+In the training data, the median malicious description is more than twice as long as
+the median benign one (234 against 99 characters), so a guard could learn to flag long
+descriptions. Two checks suggest it did not. First, the
+length-only baseline is far from the guards (F1 0.579 on the MCPTox test descriptions,
+at 39\% FPR), and the guards' recall and FPR stay flat across length bins, where the
+length-only baseline flags every long benign description (\cref{tab:length-bins} in the
+appendix). Second, training with length balancing barely changes the results: the same
+MCPTox test F1 (0.994) and a validation F1 within 0.006 (\cref{tab:length-ablation}).
+
+Length balancing does not help on the stealthy attacks either: the balanced run catches 4
+of 30 instead of 8, and its AUROC on all test descriptions falls from 0.989 to 0.886. We
+keep the unbalanced run as the reported guard.

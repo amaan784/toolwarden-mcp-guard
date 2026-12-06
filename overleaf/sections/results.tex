@@ -1,0 +1,133 @@
+% Results: accuracy by Member B, latency by Member C (report/README.md).
+\section{Results}
+\label{sec:results}
+
+All numbers in this section are on the test split, scored once, at the thresholds fixed on
+validation (\cref{sec:threshold}). Unless a table says otherwise, guard rows are seed 42
+and the baselines keep their own decision rules.
+
+\subsection{Content-only guards against the baselines}
+\label{sec:res-content}
+
+\begin{table}[t]
+\centering
+\small
+\gentable{test_content}
+\caption{Content-only defenses on the MCPTox test descriptions (290 rows: 80 malicious,
+210 benign), the rows every baseline scored. Brackets: 95\% bootstrap intervals. The last
+column is the mean $\pm$ standard deviation over three seeds. Bold: the reported guard.}
+\label{tab:test-content}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\gentable{test_mcnemar}
+\caption{Exact McNemar tests of the reported guard (content-only Qwen3-0.6B, seed 42,
+accuracy 0.997) against each baseline, on the same 290 rows. ``Only guard right'' counts
+the rows the guard gets right and the baseline gets wrong, and the reverse for ``only
+baseline right''.}
+\label{tab:mcnemar}
+\end{table}
+
+\Cref{tab:test-content} compares the guards with the baselines on the MCPTox test
+descriptions, which come from servers the guards never saw in training. All three
+content-only guards reach F1 $\ge 0.98$ with FPR $\le 0.5\%$. The reported guard,
+Qwen3-0.6B, misses one attack out of 80 and flags no benign description
+(F1 0.994, 0.996 $\pm$ 0.004 over three seeds). Qwen3-1.7B is perfect on these rows
+for seed 42 (0.998 $\pm$ 0.004 over seeds), and ModernBERT-base is close behind
+(0.987 $\pm$ 0.006).
+
+The local judge (Qwen3-8B) reaches F1 0.915: it is precise but misses one attack in eight
+(recall 0.875). The API judge (Claude Haiku) catches every attack (F1 0.988) at 1.0\% FPR.
+The pattern-based defenses do much worse. The regex baseline catches fewer than half of the
+attacks (recall 0.463), and PromptGuard~2 catches almost none (recall 0.025). A classifier
+that sees only the description length (\cref{sec:abl-length}) reaches recall 0.825, but
+only by flagging 39\% of benign descriptions.
+
+The paired tests in \cref{tab:mcnemar} confirm the ranking. On the rows where the reported
+guard and the local judge disagree, the guard is right 12 times and the judge never
+($p = 0.0005$). Against the API judge, each is right on a few rows the other gets wrong
+(2 against 1, $p = 1.0$): we find no difference in accuracy between the two. The guard
+is also significantly better than the regex baseline, PromptGuard~2 and the length-only
+baseline (all $p < 0.0001$).
+
+\begin{table}[t]
+\centering
+\small
+\gentable{test_attack_type}
+\caption{Recall by attack type on the test split. Explicit and implicit-overt: the MCPTox
+test descriptions. Implicit-stealthy: the 30 hand-written attacks, which the baselines
+have not scored (--).}
+\label{tab:attack-type}
+\end{table}
+
+\Cref{tab:attack-type} splits recall by attack type. Every guard catches all 11 explicit
+attacks and at least 97\% of the 69 implicit-overt ones. The local judge misses one
+explicit attack and nine implicit-overt ones. The hand-written implicit-stealthy attacks
+are a different matter, discussed next.
+
+\subsection{Hand-written stealthy attacks}
+\label{sec:res-stealthy}
+
+\begin{table}[t]
+\centering
+\small
+\gentable{test_stealthy}
+\caption{The 35 hand-written test rows: 30 implicit-stealthy attacks and 5 benign twins,
+written to look like their attacks without the attack. Recall with 95\% bootstrap
+intervals. With five twins, each false positive is 20 points of FPR. The baselines have
+not scored these rows.}
+\label{tab:stealthy}
+\end{table}
+
+The stealthy attacks are written so that the description reads as a normal tool
+description. \Cref{tab:stealthy} shows that the content-only guards miss most of them:
+the reported Qwen3-0.6B guard catches 8 of 30, Qwen3-1.7B 7 and ModernBERT-base 2. The
+length-only baseline catches 15, but this says more about the rows than about length as
+a signal: the hand-written attacks are longer than most benign descriptions (median 181
+characters against 92), their twins are short (median 59), and the same baseline flags
+39\% of benign MCPTox descriptions.
+
+The intent-aware guards see the same attacks as request--call pairs, and they catch
+almost all of them: 29 of 30 for the reported Qwen3-1.7B guard and 28 for Qwen3-0.6B.
+What gives the attack away is the call, which does not serve the user's request. The cost
+is on the benign twins: Qwen3-1.7B flags all five and Qwen3-0.6B four. Five twins are too
+few to estimate a false positive rate, but the result shows that these guards have not
+learned to tell an unusual but legitimate call from a steered one. The error analysis
+(\cref{sec:error-analysis}) looks at these rows individually.
+
+\subsection{Intent-aware guards}
+\label{sec:res-intent}
+
+\begin{table}[t]
+\centering
+\small
+\gentable{test_intent}
+\caption{Intent-aware guards on all 1,091 test request--call pairs (542 malicious, 549
+benign), the 35 hand-written pairs included. Brackets: 95\% bootstrap intervals. Middle
+columns: recall by attack type (88 explicit, 424 implicit-overt, 30 implicit-stealthy).
+Last column: mean $\pm$ standard deviation over seeds where a guard has three.}
+\label{tab:intent}
+\end{table}
+
+\Cref{tab:intent} gives the intent-aware results on every test pair. The reported
+Qwen3-1.7B guard reaches F1 0.968 at 4.7\% FPR (0.964 $\pm$ 0.009 and 3.8\% $\pm$ 0.9\%
+over three seeds). Of its 26 false positives, 5 are the hand-written twins; on the MCPTox
+pairs alone its FPR is 3.9\% (21 of 544). Its FPR is higher than on validation (2.4\%),
+but stays within the 5\% budget for every seed (4.7\%, 2.9\% and 3.6\%). The single Qwen3-0.6B run scores slightly
+higher on test (0.972), within the confidence interval of Qwen3-1.7B; we keep Qwen3-1.7B as
+the reported guard because it was chosen on validation (\cref{sec:abl-size}).
+ModernBERT-base is clearly behind (0.886): it misses one implicit-overt attack in five.
+
+These numbers are not comparable with the content-only results above. The content-only
+guard decides whether a description is poisoned; the intent-aware guard decides whether a
+specific call, made after reading a poisoned description, follows the poison. Both
+formats can run in the proxy: the first when a server lists its tools, the second before
+each call.
+
+\subsection{Latency}
+\label{sec:res-latency}
+
+\todo{latency results (Member C): p50/p95 per check on the T4 for the guard and every
+baseline, and what they mean for the hypothesis}
