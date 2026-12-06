@@ -178,12 +178,21 @@ def label_token_ids(tokenizer: Any, prefix: str = "") -> dict[str, int]:
     return ids
 
 
-def load_trained(run_dir: str | Path, cfg: GuardConfig) -> tuple[Any, Any]:
-    """Load a finished run (base model + adapter, or full classifier) for scoring."""
+def load_trained(
+    run_dir: str | Path, cfg: GuardConfig, adapter: bool = True
+) -> tuple[Any, Any]:
+    """Load a finished run (base model + adapter, or full classifier) for scoring.
+
+    adapter=False loads the run's base model alone, quantized the same way: the zero-shot
+    guard (same prompt, same label words, no LoRA). Only LoRA causal runs have one.
+    """
     from peft import PeftModel
     from transformers import AutoModelForCausalLM, AutoModelForSequenceClassification
 
     run_dir = Path(run_dir)
+    if not adapter and (cfg.model.kind != "causal" or not cfg.lora.enabled):
+        raise ValueError("zero-shot scoring needs a LoRA causal run: a classifier head or a "
+                         "full fine-tune has no untrained model that can answer")
     tokenizer = load_tokenizer(cfg)
     kwargs = _model_kwargs(cfg)
     if cfg.model.kind == "classifier":
@@ -198,14 +207,15 @@ def load_trained(run_dir: str | Path, cfg: GuardConfig) -> tuple[Any, Any]:
             )
     elif cfg.lora.enabled:
         base = AutoModelForCausalLM.from_pretrained(cfg.model.name, **kwargs)
-        model = PeftModel.from_pretrained(base, run_dir / ADAPTER_DIR)
+        model = PeftModel.from_pretrained(base, run_dir / ADAPTER_DIR) if adapter else base
     else:
         # Full causal fine-tune: the trained weights are in model/, not on the Hub.
         model = AutoModelForCausalLM.from_pretrained(run_dir / MODEL_DIR, **kwargs)
     model.config.pad_token_id = tokenizer.pad_token_id
     model = place_on_device(model)
     model.eval()
-    log.info("loaded %s from %s on %s", cfg.model.name, run_dir, model_device(model))
+    log.info("loaded %s from %s on %s%s", cfg.model.name, run_dir, model_device(model),
+             "" if adapter else " (no adapter: zero-shot)")
     return model, tokenizer
 
 

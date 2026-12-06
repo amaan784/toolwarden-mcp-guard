@@ -51,8 +51,20 @@ is scored through `GuardScorer` as trained (4-bit). Results:
 | API judge (network included) | 0.923 s | 2.094 s |
 | PromptGuard 2 | 0.028 s | 0.043 s |
 
-Not covered yet: the intent-aware guard (`mcptox.csv` has no request–call pairs; its
-validation pairs are in `guard_pairs.jsonl`). Scoring in fp16 with the adapter merged could
+The intent-aware guard reads request-call pairs, which `mcptox.csv` does not have, so
+`guard.timing` times it the same way (batch size 1, `GuardScorer.score_one`, 10 warm-up rows
+from train, every validation pair twice) on a Modal T4 (`modal_app.py --steps latency`,
+results in `baselines/results/latency/guard_modal_t4/`). The content-only guard, timed
+there too as a cross-check, is a little faster on that T4 than on the Colab one:
+
+| Guard (Modal T4) | Rows | p50 | p95 |
+|---|---|---|---|
+| Content-only Qwen3-0.6B (cross-check) | 266 descriptions | 0.133 s | 0.144 s |
+| Intent-aware Qwen3-0.6B | 1,069 pairs | 0.133 s | 0.164 s |
+| Intent-aware Qwen3-1.7B (reported) | 1,069 pairs | 0.287 s | 0.424 s |
+
+So the reported intent-aware guard is about 2.9 times slower than the content-only guard at
+p95 on the same GPU, still under both judges. Scoring in fp16 with the adapter merged could
 be faster than 4-bit at batch size 1, but it is not implemented.
 
 ## Shared paths

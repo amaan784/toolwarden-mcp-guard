@@ -91,3 +91,12 @@ def test_full_fine_tunes_train_fp32_weights():
     bert = load_config("configs/modernbert-content.yaml", ["model.precision=bf16"])
     assert _model_kwargs(bert, for_training=True)["torch_dtype"] is torch.float32
     assert _model_kwargs(bert)["torch_dtype"] is torch.bfloat16
+
+
+def test_zero_shot_needs_a_lora_causal_run(tmp_path):
+    from guard.config import load_config
+    from guard.modeling import load_trained
+
+    bert = load_config("configs/modernbert-content.yaml")  # a classifier head: no zero-shot
+    with pytest.raises(ValueError, match="zero-shot"):
+        load_trained(tmp_path, bert, adapter=False)

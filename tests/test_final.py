@@ -54,8 +54,14 @@ def scored(tmp_path):
                              r.attack_type or "none", r.split, "Template-1", "risk"])
     baselines = tmp_path / "baselines"
     baselines.mkdir()
-    for name in BASELINES:  # baselines score every MCPTox row and miss every attack
-        write_results(baselines / f"{name}.csv", train + mcptox, name, lambda r: False)
+    for name in BASELINES:  # baselines score every MCPTox row and miss every attack;
+        # regex and promptguard also scored the hand-written rows (and flag them all)
+        extra = hand if name in ("regex", "promptguard") else []
+        write_results(baselines / f"{name}.csv", train + mcptox + extra, name,
+                      lambda r: r.source == "hand-authored")
+    (baselines / "intent").mkdir()  # an intent-aware judge that flags every pair
+    write_results(baselines / "intent" / "local_judge_intent.csv", pairs, "local_judge_intent",
+                  lambda r: True)
     root = tmp_path / "final" / "test"
     (root / "results").mkdir(parents=True)
     # The guard catches every attack but the hand-written one with id hand-2.
@@ -91,6 +97,8 @@ def test_guard_runs_are_told_apart_by_their_ids(scored):
     content, intent = guard_runs(root / "results", ids)
     assert content == ["qwen3-0.6b-content-v1-s1", "qwen3-0.6b-content-v1"]
     assert intent == ["qwen3-1.7b-intent-v1"]
+    (root / "results" / "local_judge_intent.csv").write_text("id,label,pred\n", "utf-8")
+    assert guard_runs(root / "results", ids)[1] == ["qwen3-1.7b-intent-v1"]  # a baseline
 
 
 def test_final_tables(scored):
@@ -99,20 +107,26 @@ def test_final_tables(scored):
           "--descriptions", str(tmp_path / "guard_descriptions.jsonl"),
           "--pairs", str(tmp_path / "guard_pairs.jsonl"), "--mcptox", str(tmp_path / "mcptox.csv"),
           "--baselines-dir", str(tmp_path / "baselines")])
-    # MCPTox rows only (the baselines did not score the hand-written rows).
+    # MCPTox rows only (two baselines did not score the hand-written rows).
     vs_baselines = overall(root / "tables_mcptox" / "overall_test.csv")
     assert set(vs_baselines) == {*BASELINES, "length_only", "qwen3-0.6b-content-v1",
                                  "qwen3-0.6b-content-v1-s1"}
     assert vs_baselines["qwen3-0.6b-content-v1"]["n_pos"] == "5"
     assert float(vs_baselines["regex"]["recall"]) == 0.0
     # Every description row, and the hand-written rows alone.
-    assert overall(root / "tables_all" / "overall_test.csv")["qwen3-0.6b-content-v1"][
-        "n_pos"] == "7"
+    every_row = overall(root / "tables_all" / "overall_test.csv")
+    assert every_row["qwen3-0.6b-content-v1"]["n_pos"] == "7"
+    # Only the baselines that scored every row are in the tables with hand-written rows.
+    assert set(every_row) == {"regex", "promptguard", "length_only", "qwen3-0.6b-content-v1",
+                              "qwen3-0.6b-content-v1-s1"}
     stealthy = overall(root / "tables_stealthy" / "overall_test.csv")
     assert float(stealthy["qwen3-0.6b-content-v1"]["recall"]) == 0.5
     assert float(stealthy["qwen3-0.6b-content-v1-s1"]["recall"]) == 1.0
-    assert overall(root / "tables_intent" / "overall_test.csv")["qwen3-1.7b-intent-v1"][
-        "n_pos"] == "4"
+    assert float(stealthy["regex"]["recall"]) == 1.0 and float(stealthy["regex"]["fpr"]) == 1.0
+    assert "local_judge" not in stealthy and "api_judge" not in stealthy
+    intent = overall(root / "tables_intent" / "overall_test.csv")
+    assert intent["qwen3-1.7b-intent-v1"]["n_pos"] == "4"
+    assert float(intent["local_judge_intent"]["fpr"]) == 1.0
     assert not (root / "tables_intent_stealthy").exists()  # no hand-written pairs here
     with open(root / "mcnemar.csv", encoding="utf-8", newline="") as handle:
         tests = list(csv.DictReader(handle))

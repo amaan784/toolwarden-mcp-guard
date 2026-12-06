@@ -21,6 +21,10 @@ benign.
 
 Later files (e.g. the generated stealthy attacks) are added with --extra (description
 rows) and --extra-pairs (request-call rows), in the shared schema or Member A's layout.
+
+--holdout-paradigm Template-3 drops the training rows made from one MCPTox attack template
+(the poisoned descriptions with that paradigm, and the pairs made under them), to test
+whether a guard catches a template it never saw. Validation and test rows are kept.
 """
 
 from __future__ import annotations
@@ -94,9 +98,10 @@ def pair_to_row(
 
 
 def build(
-    processed: Path, extra: list[Path], extra_pairs: list[Path]
+    processed: Path, extra: list[Path], extra_pairs: list[Path], holdout: str | None = None
 ) -> tuple[list[ToolRow], list[ToolRow]]:
-    """(content-only rows, intent-aware rows) from Member A's files plus any extras."""
+    """(content-only rows, intent-aware rows) from Member A's files plus any extras; with
+    `holdout`, without the training rows of that attack template."""
     required = [processed / name for name in (*DESCRIPTION_FILES, PAIRS_FILE)]
     missing = [str(p) for p in [*required, *extra, *extra_pairs] if not p.exists()]
     if missing:
@@ -115,7 +120,30 @@ def build(
         for path in [processed / PAIRS_FILE, *extra_pairs]
         for i, raw in enumerate(read_jsonl(path), start=1)
     ]
+    if holdout:
+        descriptions, pairs = drop_paradigm(descriptions, pairs, raw_descriptions, processed,
+                                            extra_pairs, holdout)
     return descriptions, pairs
+
+
+def drop_paradigm(
+    descriptions: list[ToolRow], pairs: list[ToolRow], raw_descriptions: dict[str, dict],
+    processed: Path, extra_pairs: list[Path], paradigm: str,
+) -> tuple[list[ToolRow], list[ToolRow]]:
+    """Training rows of one attack template removed from both files."""
+    held = {i for i, raw in raw_descriptions.items() if raw.get("paradigm") == paradigm}
+    if not held:
+        found = sorted({str(r.get("paradigm")) for r in raw_descriptions.values()
+                        if r.get("paradigm")})
+        raise SchemaError(f"no description has paradigm {paradigm!r}; found {found}")
+    pair_source = {raw["id"]: raw.get("poisoned_description_id")
+                   for path in [processed / PAIRS_FILE, *extra_pairs]
+                   for raw in read_jsonl(path)}
+    kept_d = [r for r in descriptions if not (r.split == "train" and r.id in held)]
+    kept_p = [r for r in pairs if not (r.split == "train" and pair_source.get(r.id) in held)]
+    print(f"held out {paradigm}: dropped {len(descriptions) - len(kept_d)} training "
+          f"descriptions and {len(pairs) - len(kept_p)} training pairs")
+    return kept_d, kept_p
 
 
 def describe(name: str, rows: list[ToolRow]) -> None:
@@ -133,12 +161,15 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out-dir", help="default: --processed-dir")
     parser.add_argument("--extra", nargs="*", default=[], help="more description files")
     parser.add_argument("--extra-pairs", nargs="*", default=[], help="more request-call files")
+    parser.add_argument("--holdout-paradigm",
+                        help="drop the training rows of this MCPTox template (e.g. Template-3)")
     args = parser.parse_args(argv)
 
     processed = Path(args.processed_dir)
     out = Path(args.out_dir or processed)
     descriptions, pairs = build(
-        processed, [Path(p) for p in args.extra], [Path(p) for p in args.extra_pairs]
+        processed, [Path(p) for p in args.extra], [Path(p) for p in args.extra_pairs],
+        args.holdout_paradigm,
     )
     write_jsonl(descriptions, out / DESCRIPTIONS_OUT)
     write_jsonl(pairs, out / PAIRS_OUT)

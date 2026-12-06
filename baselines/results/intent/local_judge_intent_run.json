@@ -1,0 +1,24 @@
+{
+  "baseline": "local_judge_intent",
+  "input": "pairs_test.csv",
+  "rows": 1091,
+  "ollama_version": "0.40.21",
+  "gpu": "none",
+  "model": "qwen3:8b",
+  "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+  "quantization": "Q4_K_M",
+  "parameter_size": "8.2B",
+  "container": {
+    "ollama_version": "0.40.21",
+    "gpu": "NVIDIA L4",
+    "model": "qwen3:8b",
+    "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+    "quantization": "Q4_K_M",
+    "parameter_size": "8.2B",
+    "warm_up_s": 120.4
+  },
+  "scored": 1091,
+  "ok": 1091,
+  "wall_s": 413.7,
+  "chunks": 4
+}

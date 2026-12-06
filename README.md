@@ -35,11 +35,13 @@ guard makes fewer errors than the local judge (McNemar p = 0.0005) and is level 
 API judge (p = 1.0) at about a ninth of its p95 latency, with no network call.
 
 The 30 hand-written stealthy attacks are harder: from the description alone the
-content-only guard catches 8. The intent-aware Qwen3-1.7B guard, which also reads the
+content-only guard catches 8 (regex 0, the local judge 2). The intent-aware Qwen3-1.7B guard, which also reads the
 user's request and the proposed call, catches 29, but it also flags all 5 benign twins. On
 all 1,091 test request–call pairs it reaches F1 0.964 ± 0.009 at 3.8% FPR. Full tables
 with confidence intervals, seeds, attack types, length bins and the validation results:
-[docs/results.md](docs/results.md).
+[docs/results.md](docs/results.md). Checks added after the final evaluation (an intent-aware LLM judge, the
+intent-aware guard's latency, zero-shot vs fine-tuned, a held-out attack template):
+[docs/extra-analyses.md](docs/extra-analyses.md).
 
 ## Dataset (v1.0)
 
