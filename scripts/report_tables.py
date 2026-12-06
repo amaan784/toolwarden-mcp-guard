@@ -8,6 +8,8 @@
 Reads the same files as scripts/results_doc.py (final/test/, sheet/, thresholds*.txt) and
 the run configs in configs/. `--descriptions` and `--pairs` are the guard data files with
 the hand-written rows (`build_guard_data --extra`); without them the split table is skipped.
+The zero-shot and held-out template tables come from the `guard.extras` tables in
+docs/extra-tables/ (`--extras`).
 
 Each output is a bare `tabular` (no float, caption or label), so captions are edited in
 the section files and the tables can be rebuilt at any time. Missing inputs are skipped
@@ -20,6 +22,7 @@ import argparse
 import importlib.util
 import json
 import re
+import statistics
 import sys
 from collections import Counter, defaultdict
 from collections.abc import Iterable
@@ -392,6 +395,76 @@ def length_ablation_table(results: Path, final: Path) -> str | None:
                              "Test AUROC (all)", "Stealthy recall"], body)
 
 
+# ---------------------------------------------------------------- extra analyses
+# docs/extra-tables/ holds the markdown tables guard.extras writes for the zero-shot and
+# held-out template checks (validation and unseen training rows only).
+
+TEMPLATE_KIND = {1: "explicit", 2: "implicit-overt", 3: "implicit-overt"}
+COUNT = re.compile(r"^(\d+)/(\d+) \(")
+
+
+def md_rows(path: Path) -> list[dict[str, str]]:
+    """The body rows of a markdown table written by guard.extras, by column name."""
+    if not path.exists():
+        return []
+    cells = [[c.strip() for c in line.strip().strip("|").split("|")]
+             for line in path.read_text(encoding="utf-8").splitlines() if line.startswith("|")]
+    return [dict(zip(cells[0], row)) for row in cells[2:]]
+
+
+def backbone(name: str) -> str:
+    return next((label for key, label in BACKBONES.items() if name.startswith(key)), name)
+
+
+def zeroshot_table(extras: Path) -> str | None:
+    rows = md_rows(extras / "zeroshot.md")
+    if not rows:
+        return None
+    body, groups = [], {}
+    for part, label in (("-content-", "Content-only"), ("-intent-", "Intent-aware")):
+        chosen = sorted((r for r in rows if part in r["run"]),
+                        key=lambda r: (guard_key(r["run"]), r["version"] != "zero-shot"))
+        if chosen:
+            groups[len(body)] = label
+        body += [[backbone(r["run"]), r["version"], num(r["AUROC"]), num(r["F1 at 0.5"]),
+                  pct(r["FPR at 0.5"]), num(r["F1 (rule)"]), pct(r["FPR (rule)"])]
+                 for r in chosen]
+    return tabular("llrrrrr", ["Backbone", "Version", "AUROC", "F1 (0.5)", "FPR (0.5)",
+                               "F1 (rule)", "FPR (rule)"], body, groups)
+
+
+def recalls(rows: Iterable[dict[str, str]], column: str) -> list[float]:
+    """Recall per run from `caught/total (recall)` cells; other cells are skipped."""
+    found = (COUNT.match(r.get(column, "")) for r in rows)
+    return [int(m[1]) / int(m[2]) for m in found if m]
+
+
+def spread(values: list[float]) -> str:
+    if len(values) < 2:
+        return num(values[0]) if values else "--"
+    return f"{num(statistics.mean(values))} $\\pm$ {num(statistics.stdev(values))}"
+
+
+def holdout_table(extras: Path) -> str | None:
+    body = []
+    for t, kind in TEMPLATE_KIND.items():
+        rows = md_rows(extras / f"holdout_t{t}.md")
+        if not rows:
+            continue
+        val, train = f"Template-{t} validation", f"Template-{t} train rows (unseen)"
+        trained = [r for r in rows if "-no-t" not in r["run"]]
+        held = [r for r in rows if "-no-t" in r["run"]]
+        fprs = [100 * float(r["FPR"]) for r in held]
+        body.append([f"Template-{t} ({kind})", spread(recalls(trained, val)),
+                     spread(recalls(held, val)), spread(recalls(held, train)),
+                     spread(recalls(held, "other templates")),
+                     f"{min(fprs):.1f}--{max(fprs):.1f}\\%" if fprs else "--"])
+    if not body:
+        return None
+    return tabular("lrrrrr", ["Held-out template", "Trained on it", "Held out",
+                              "Its train rows", "Other templates", "FPR"], body)
+
+
 TABLES = {
     "test_content": lambda a: test_content_table(a.final),
     "test_mcnemar": lambda a: mcnemar_table(a.final),
@@ -402,6 +475,8 @@ TABLES = {
     "val_seeds": lambda a: val_seeds_table(a.results),
     "ablation_threshold": lambda a: threshold_table(a.results),
     "ablation_length": lambda a: length_ablation_table(a.results, a.final),
+    "ablation_zeroshot": lambda a: zeroshot_table(a.extras),
+    "ablation_holdout": lambda a: holdout_table(a.extras),
 }
 
 
@@ -412,8 +487,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--configs", default=str(ROOT / "configs"))
     parser.add_argument("--descriptions", help="guard_descriptions.jsonl with the extras")
     parser.add_argument("--pairs", help="guard_pairs.jsonl with the extras")
+    parser.add_argument("--extras", default=str(ROOT / "docs" / "extra-tables"),
+                        help="guard.extras tables (zero-shot and held-out template)")
     args = parser.parse_args(argv)
     args.results = Path(args.results)
+    args.extras = Path(args.extras)
     args.final = args.results / "final" / "test"
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)

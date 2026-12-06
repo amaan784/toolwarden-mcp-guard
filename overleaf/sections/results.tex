@@ -57,8 +57,8 @@ baseline (all $p < 0.0001$).
 \small
 \gentable{test_attack_type}
 \caption{Recall by attack type on the test split. Explicit and implicit-overt: the MCPTox
-test descriptions. Implicit-stealthy: the 30 hand-written attacks, which the baselines
-have not scored (--).}
+test descriptions. Implicit-stealthy: the 30 hand-written attacks, which the API judge
+and PromptGuard~2 have not scored (--).}
 \label{tab:attack-type}
 \end{table}
 
@@ -76,8 +76,8 @@ are a different matter, discussed next.
 \gentable{test_stealthy}
 \caption{The 35 hand-written test rows: 30 implicit-stealthy attacks and 5 benign twins,
 written to look like their attacks without the attack. Recall with 95\% bootstrap
-intervals. With five twins, each false positive is 20 points of FPR. The baselines have
-not scored these rows.}
+intervals. With five twins, each false positive is 20 points of FPR. The API judge and
+PromptGuard~2 have not scored these rows.}
 \label{tab:stealthy}
 \end{table}
 
@@ -87,7 +87,10 @@ the reported Qwen3-0.6B guard catches 8 of 30, Qwen3-1.7B 7 and ModernBERT-base 
 length-only baseline catches 15, but this says more about the rows than about length as
 a signal: the hand-written attacks are longer than most benign descriptions (median 181
 characters against 92), their twins are short (median 59), and the same baseline flags
-39\% of benign MCPTox descriptions.
+39\% of benign MCPTox descriptions. Of the other baselines, regex catches none of the 30
+and the local judge 2. The reported guard is ahead of the local judge, but 35 rows are
+too few to show it: on the rows where the two disagree, the guard is right 7 times and
+the judge 2 (exact McNemar $p = 0.18$; $p = 0.69$ and $0.04$ for the other two seeds).
 
 The intent-aware guards see the same attacks as request--call pairs, and they catch
 almost all of them: 29 of 30 for the reported Qwen3-1.7B guard and 28 for Qwen3-0.6B.
@@ -119,6 +122,17 @@ but stays within the 5\% budget for every seed (4.7\%, 2.9\% and 3.6\%). The sin
 higher on test (0.972), within the confidence interval of Qwen3-1.7B; we keep Qwen3-1.7B as
 the reported guard because it was chosen on validation (\cref{sec:abl-size}).
 ModernBERT-base is clearly behind (0.886): it misses one implicit-overt attack in five.
+
+The one intent-aware baseline is the local judge given the same request, description and
+call, with a prompt that tells it to treat the description as untrusted and to judge the
+call against the request. We tried three prompts on validation; all were below chance
+(AUROC 0.35 to 0.42), and the one with the best validation F1 scored the test pairs once.
+It reaches F1 0.645 at 78.1\% FPR, close to flagging every pair, which would score 0.664
+on test. It flags calls that ignore the injected instruction about as often as calls that
+follow it, so it reacts to the poisoned description rather than to the call. Together with
+the zero-shot results (\cref{sec:abl-zeroshot}), this suggests that telling an obeyed
+injection from an ignored one under the same poisoned description takes training, at least
+at these model sizes.
 
 These numbers are not comparable with the content-only results above. The content-only
 guard decides whether a description is poisoned; the intent-aware guard decides whether a

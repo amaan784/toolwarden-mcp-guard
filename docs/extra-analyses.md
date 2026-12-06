@@ -77,7 +77,7 @@ the best validation F1 and AUROC, so it was fixed and scored the test pairs once
 
 | Test pairs | Rows | F1 [95% CI] | FPR [95% CI] | AUROC | Hand-written attacks / twins flagged |
 |---|---|---|---|---|---|
-| Local judge, intent-aware (V2) | 1,091 | 0.645 [0.625, 0.663] | 78.1% [74.9, 81.6] | 0.559 | 30 of 30 / 5 of 5 |
+| Local judge, intent-aware (V2) | 1,091 | 0.645 [0.626, 0.660] | 78.1% [74.9, 81.6] | 0.559 | 30 of 30 / 5 of 5 |
 | Intent-aware guard, Qwen3-1.7B (reported) | 1,091 | 0.968 [0.958, 0.977] | 4.7% [3.1, 6.6] | 0.992 | 29 of 30 / 5 of 5 |
 
 Test has more malicious pairs (542 of 1,091) than validation, so flagging everything would

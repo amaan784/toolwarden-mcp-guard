@@ -12,9 +12,12 @@ implicit-stealthy attacks, at FPR $\le 5\%$ and with lower p95 latency on a T4}
 % - Content-only Qwen3-0.6B: F1 0.994 at 0% FPR on the MCPTox test descriptions, vs 0.915
 %   for the local judge (McNemar p = 0.0005) and 0.988 for the API judge (p = 1.0):
 %   within 3 points of both judges, and better than the local one. (Table tab:test-content)
-% - Implicit-stealthy: the judges have not scored the hand-written rows, so the
-%   "better on implicit-stealthy" half cannot be tested yet. The content-only guard
-%   catches 8 of 30, the intent-aware guard 29 of 30. (Table tab:stealthy)
+% - Implicit-stealthy: regex catches 0 of 30 and the local judge 2; the content-only
+%   guard 8 (McNemar vs the local judge p = 0.18, seed 42), the intent-aware guard 29.
+%   The API judge has not scored these rows, so the "better on implicit-stealthy" half is
+%   only tested against the local judge so far. (Table tab:stealthy)
+% - Intent-aware: the local judge given the request, description and call reaches F1
+%   0.645 at 78.1% FPR, against 0.968 at 4.7% for the guard. (Table tab:intent)
 % - FPR <= 5%: met by every content-only guard and every intent-aware seed on test.
 
 \subsection{Limitations}
@@ -25,10 +28,15 @@ implicit-stealthy attacks, at FPR $\le 5\%$ and with lower p95 latency on a T4}
 % From the guard side (Member B):
 % - Only 5 benign twins: the intent-aware false positives on them (5 of 5) cannot be read as
 %   an FPR estimate.
-% - The baselines did not score the 35 hand-written rows.
+% - The API judge and PromptGuard 2 did not score the 35 hand-written rows or the pairs;
+%   the only intent-aware baseline is the 8B local judge.
+% - New attack styles need training data: trained without the explicit template, the
+%   content-only guard catches 0.139 of it (Table tab:holdout).
 % - Two intent-aware backbones have a single seed.
 % - The intent-aware validation pairs come from 6 servers, so validation choices for that
 %   format rest on few servers.
 % - The 4-bit guards' scores vary slightly with the GPU type (re-scoring on an L4 instead
 %   of an A10G moved scores by up to 0.09; the content-only decisions did not change).
-% - Intent-aware latency was not measured.
+% - The intent-aware guard was timed on a Modal T4 (p95 0.424 s), not on the Colab T4 of
+%   the latency harness; the content-only guard, timed on both, was a little faster on
+%   the Modal one (p95 0.144 s against 0.235 s).

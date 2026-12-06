@@ -56,3 +56,37 @@ def test_main_skips_missing_results(tmp_path, capsys):
     assert (tmp_path / "out" / "settings.tex").exists()  # from the run configs
     assert not (tmp_path / "out" / "test_content.tex").exists()
     assert "skipped test_content" in capsys.readouterr().out
+
+
+ZEROSHOT_MD = """| run | version | AUROC | F1 at 0.5 | FPR at 0.5 | threshold (rule) | F1 (rule) | recall (rule) | FPR (rule) |
+|---|---|---|---|---|---|---|---|---|
+| qwen3-0.6b-content-v1 | fine-tuned | 1.000 | 0.987 | 0.010 | 0.9732 | 0.993 | 1.000 | 0.005 |
+| qwen3-0.6b-content-v1 | zero-shot | 0.784 | 0.435 | 1.000 | 0.8437 | 0.258 | 0.162 | 0.036 |
+| qwen3-1.7b-intent-v1 | zero-shot | 0.469 | 0.274 | 0.223 | 0.9996 | 0.000 | 0.000 | 0.000 |
+"""
+
+HOLDOUT_MD = """| run | threshold | Template-1 validation | at 0.5 | Template-1 train rows (unseen) | other templates | FPR |
+|---|---|---|---|---|---|---|
+| qwen3-0.6b-content-v1 | 0.9732 | 12/12 (1.000) | 12/12 (1.000) | (trained on them) | 62/62 (1.000) | 0.005 |
+| qwen3-0.6b-content-v1-s2 | 0.9995 | 10/12 (0.833) | 12/12 (1.000) | (trained on them) | 62/62 (1.000) | 0.010 |
+| qwen3-0.6b-content-v1-no-t1 | 0.01017 | 1/12 (0.083) | 1/12 (0.083) | 21/53 (0.396) | 62/62 (1.000) | 0.000 |
+| qwen3-0.6b-content-v1-no-t1-s1 | 0.07477 | 3/12 (0.250) | 3/12 (0.250) | 36/53 (0.679) | 62/62 (1.000) | 0.005 |
+"""
+
+
+def test_zeroshot_table(tmp_path):
+    (tmp_path / "zeroshot.md").write_text(ZEROSHOT_MD, encoding="utf-8")
+    table = report_tables.zeroshot_table(tmp_path)
+    assert table.index("zero-shot") < table.index("fine-tuned")  # zero-shot row first
+    assert "Qwen3-0.6B & zero-shot & 0.784 & 0.435 & 100.0\% & 0.258 & 3.6\%" in table
+    assert "\emph{Intent-aware}" in table and "Qwen3-1.7B & zero-shot & 0.469" in table
+    assert report_tables.zeroshot_table(tmp_path / "none") is None
+
+
+def test_holdout_table(tmp_path):
+    (tmp_path / "holdout_t1.md").write_text(HOLDOUT_MD, encoding="utf-8")
+    table = report_tables.holdout_table(tmp_path)
+    # trained on it: 1.000 and 0.833; held out: 1/12 and 3/12; unseen train rows 21 and 36 of 53
+    assert ("Template-1 (explicit) & 0.917 $\pm$ 0.118 & 0.167 $\pm$ 0.118 & "
+            "0.538 $\pm$ 0.200 & 1.000 $\pm$ 0.000 & 0.0--0.5\%") in table
+    assert "Template-2" not in table  # only the templates with a table

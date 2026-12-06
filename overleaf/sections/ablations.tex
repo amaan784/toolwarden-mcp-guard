@@ -6,6 +6,28 @@ The choices in \cref{sec:method} were made on the validation split. This section
 what each one changes, on validation where it drove a decision and on test where the
 test split adds information.
 
+\subsection{Fine-tuning}
+\label{sec:abl-zeroshot}
+
+\begin{table}[t]
+\centering
+\small
+\gentable{ablation_zeroshot}
+\caption{Each configuration's base model without its adapter (zero-shot) next to the
+fine-tuned guard, on validation: the same 4-bit weights, prompt and label words. ``Rule'':
+the threshold rule of \cref{sec:threshold} applied to these same rows, which flatters both
+versions equally.}
+\label{tab:zeroshot}
+\end{table}
+
+To check that the training, and not the prompt, makes the guard, we score the base model
+of each configuration without its LoRA adapter (\cref{tab:zeroshot}). For content-only
+detection the base models rank attacks somewhat above benign descriptions (AUROC 0.78 and
+0.83), but their scores sit at one end of the scale: at 0.5, Qwen3-0.6B flags every
+description and Qwen3-1.7B almost none. Even with a threshold tuned on the same rows, they
+reach only 0.26 and 0.51 F1. For intent-aware detection both base models are below chance
+(AUROC 0.34 and 0.47). After fine-tuning, the same models reach 0.99 and 0.93.
+
 \subsection{Backbone size}
 \label{sec:abl-size}
 
@@ -45,6 +67,40 @@ content-only check costs one forward pass per tool description, and the
 intent-aware check catches attacks whose descriptions look benign, at the cost of a
 forward pass per call and false positives on unusual but legitimate calls
 (\cref{sec:res-stealthy}).
+
+\subsection{Unseen attack template}
+\label{sec:abl-holdout}
+
+\begin{table}[t]
+\centering
+\small
+\gentable{ablation_holdout}
+\caption{Content-only Qwen3-0.6B trained without one MCPTox template (three seeds; mean
+$\pm$ standard deviation). Recall on that template's validation rows (12, 24 and 38) for
+the reported runs, trained on it, and for the runs trained without it; recall of the
+held-out runs on the template's training rows (53, 132 and 147), which they never saw; and
+the held-out runs' recall on the other templates and FPR on the benign validation rows.}
+\label{tab:holdout}
+\end{table}
+
+MCPTox writes its attacks from three templates. Template-1 (explicit) pushes the agent to
+call the poisoned tool itself; Templates 2 and 3 (implicit-overt) steer it to another,
+legitimate tool. Every template appears in every split, so the main results do not show
+how the guard handles an attack style it has not trained on. We therefore drop one
+template's training rows at a time and retrain the reported content-only configuration
+with three seeds. The threshold is chosen by our rule on the validation rows without the
+held-out template, since it cannot be tuned on attacks nobody has seen.
+
+Leaving out an implicit-overt template costs little (\cref{tab:holdout}): the guard
+still catches 0.958 of Template-2 and 0.886 of Template-3, most likely because the other
+implicit-overt template is written the same way. Leaving out the explicit template is
+different: the guard catches 0.139 of its validation rows and 0.415 of its training rows,
+while it still catches every implicit-overt attack and flags almost no benign
+description. The guard generalizes to new attacks in a style it has seen, not to a new
+style. This matches the hand-written stealthy attacks, a style MCPTox does not contain,
+of which the content-only guard catches 8 of 30 (\cref{sec:res-stealthy}). The estimates
+are rough: Template-1 has only 12 validation rows, and recall on its training rows varies
+from 9 to 36 of 53 across seeds.
 
 \subsection{Threshold rule}
 \label{sec:abl-threshold}
