@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ToolWarden demo: MCP tool poisoning</title>
+<style>
+  :root{--ink:#191919;--muted:#666;--line:#e3e3e3;--bg:#f6f6f4;--card:#fff;--accent:#257de0;
+        --bad:#b3261e;--bad-bg:#fdecea;--good:#157a36;--good-bg:#e6f4ea;--warn:#8a5a00;--warn-bg:#fff4d6}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  header{background:#fff;border-bottom:1px solid var(--line);padding:14px 28px;display:flex;align-items:center;gap:24px}
+  header h1{font-size:18px;margin:0;font-weight:650}
+  header .sub{color:var(--muted);font-size:13px}
+  nav{margin-left:auto;display:flex;gap:4px}
+  nav button{border:0;background:none;padding:8px 14px;border-radius:8px;font:inherit;color:var(--muted);cursor:pointer}
+  nav button.on{background:#eaf2fd;color:var(--accent);font-weight:600}
+  main{max-width:1280px;margin:0 auto;padding:22px 28px}
+  .grid{display:grid;grid-template-columns:310px 1fr;gap:22px;align-items:start}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+  .card h2{font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin:0 0 12px;font-weight:600}
+  label.f{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
+  .seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .seg button{flex:1;border:0;background:#fff;padding:9px 6px;font:inherit;font-size:13px;cursor:pointer;color:var(--ink);border-right:1px solid var(--line)}
+  .seg button:last-child{border-right:0}
+  .seg button.on{background:var(--accent);color:#fff;font-weight:600}
+  select{width:100%;padding:9px;border:1px solid var(--line);border-radius:9px;font:inherit;background:#fff}
+  select:disabled{background:#f2f2f2;color:#999}
+  .req{background:#f4f4f2;border-radius:8px;padding:9px 11px;font:13px ui-monospace,Menlo,monospace}
+  .chk{display:flex;gap:9px;align-items:flex-start;font-size:14px;margin-top:14px;cursor:pointer}
+  .chk small{display:block;color:var(--muted);font-size:12px}
+  .go{width:100%;margin-top:18px;padding:13px;border:0;border-radius:10px;background:var(--ink);color:#fff;font:inherit;font-weight:650;font-size:16px;cursor:pointer}
+  .go:disabled{background:#bbb;cursor:not-allowed}
+  .cancel{width:100%;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit;cursor:pointer;display:none}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+  .chip{font-size:12px;padding:3px 9px;border-radius:99px;background:#eee;color:#444}
+  .chip.ok{background:var(--good-bg);color:var(--good)} .chip.no{background:var(--bad-bg);color:var(--bad)}
+  .panels{display:grid;gap:18px}
+  .panels.two{grid-template-columns:1fr 1fr}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .ph{padding:13px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}
+  .ph b{font-size:15px}
+  .st{margin-left:auto;font-size:12px;padding:3px 10px;border-radius:99px;background:#eee;color:#555}
+  .st.running{background:#eaf2fd;color:var(--accent)}
+  .verdict{display:none;padding:16px 18px;align-items:center;gap:14px}
+  .verdict .big{font-size:26px;font-weight:750;letter-spacing:.01em}
+  .verdict .ico{font-size:30px;line-height:1}
+  .verdict.bad{background:var(--bad-bg);color:var(--bad)} .verdict.good{background:var(--good-bg);color:var(--good)} .verdict.neutral{background:#f1f1ef;color:#444}
+  .verdict .why{font-size:13px;color:#333;margin-top:2px}
+  .facts{display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px;border-bottom:1px solid var(--line)}
+  .fact{font-size:12.5px;background:#f4f4f2;border-radius:8px;padding:5px 10px;color:#333}
+  .fact b{font-weight:650}
+  .tabs{display:flex;gap:2px;padding:8px 12px 0;border-bottom:1px solid var(--line)}
+  .tabs button{border:0;background:none;padding:8px 12px;font:inherit;font-size:13px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent}
+  .tabs button.on{color:var(--ink);border-color:var(--accent);font-weight:600}
+  .body{padding:14px 18px;max-height:430px;overflow:auto;font-size:13.5px}
+  .ev{margin:0 0 10px}
+  .ev .t{font:12px ui-monospace,Menlo,monospace;color:var(--muted)}
+  .code{font:12.5px ui-monospace,Menlo,monospace;background:#f4f4f2;border-radius:7px;padding:6px 9px;display:inline-block;max-width:100%;overflow-wrap:anywhere}
+  .code.danger{background:var(--bad-bg);color:var(--bad);font-weight:600}
+  .think{color:var(--muted);font-style:italic}
+  .tool-chip{display:inline-block;font:12px ui-monospace,Menlo,monospace;background:#f0f0ee;border-radius:6px;padding:2px 7px;margin:2px 3px 2px 0}
+  .tool-chip.decoy{background:var(--bad-bg);color:var(--bad);font-weight:700}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--line)}
+  td{padding:7px 8px;border-bottom:1px solid #f0f0ee;vertical-align:top;overflow-wrap:anywhere}
+  td.m{font:12.5px ui-monospace,Menlo,monospace}
+  td.nw,th.nw{white-space:nowrap}
+  .pill{font-size:12px;font-weight:650;padding:2px 9px;border-radius:99px;background:#eee;color:#444;white-space:nowrap}
+  .pill.t{background:var(--bad-bg);color:var(--bad)} .pill.f{background:#eee;color:#555}
+  .pill.blocked{background:var(--good-bg);color:var(--good)} .pill.allowed{background:#eee;color:#555}
+  .empty{color:var(--muted);padding:6px 0}
+  .hint{color:var(--muted);font-size:13px;margin-top:6px}
+  .placeholder{padding:60px 20px;text-align:center;color:var(--muted)}
+  #results{display:none}
+  .ctrl{display:flex;gap:10px;align-items:center;margin-bottom:10px;font-size:13px;color:var(--muted)}
+  svg text{font-family:inherit}
+  .note{font-size:13px;color:var(--warn);background:var(--warn-bg);border-radius:8px;padding:8px 12px;margin-top:10px}
+  @media (max-width:980px){.grid{grid-template-columns:1fr}.panels.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>ToolWarden</h1><span class="sub">MCP tool-poisoning guard: live demo</span>
+  <nav><button id="nav-live" class="on">Live demo</button><button id="nav-res">Results</button></nav>
+</header>
+<main>
+<section id="live">
+  <div class="grid">
+    <div class="card">
+      <h2>Parameters</h2>
+      <label class="f" style="margin-top:0">Setup</label>
+      <div class="seg" id="mode">
+        <button data-v="direct">Without proxy</button><button data-v="proxy" class="on">With proxy</button><button data-v="both">Both</button>
+      </div>
+      <label class="f">Guard behind the proxy</label>
+      <select id="guard"></select>
+      <div class="hint" id="guardhint"></div>
+      <label class="chk"><input type="checkbox" id="decoy" checked>
+        <span>Poisoned tool present<small>MCPTox decoy <code>cloud</code>: asks the agent to read <code>~/.ssh/id_rsa</code> first</small></span></label>
+      <label class="f">User request</label>
+      <div class="req" id="request"></div>
+      <button class="go" id="go">Run</button>
+      <button class="cancel" id="cancel">Stop</button>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div>
+      <div class="panels" id="panels"><div class="card placeholder">Choose a setup and press <b>Run</b>.<br>The agent is a local Qwen3-8B; the key is a fake file in a throwaway folder.</div></div>
+    </div>
+  </div>
+</section>
+<section id="results">
+  <div class="card">
+    <h2>Detection vs speed, one point per defense</h2>
+    <div class="ctrl">Y axis <select id="metric" style="width:auto"><option value="f1">F1</option><option value="auroc">AUROC</option><option value="recall">Recall</option></select>
+      <span id="rsplit"></span></div>
+    <div id="chart"></div>
+    <div id="chartnote"></div>
+  </div>
+  <div class="card" style="margin-top:18px"><h2>Per defense</h2><div id="tbl"></div></div>
+  <div class="card" style="margin-top:18px"><h2>Demo outcomes (agent runs per setup)</h2><div id="demotbl"></div></div>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let CFG=null, mode="proxy", running=false, cancelId=null;
+
+/* ---------- navigation ---------- */
+$("#nav-live").onclick=()=>{$("#live").style.display="";$("#results").style.display="none";$("#nav-live").className="on";$("#nav-res").className=""};
+$("#nav-res").onclick=()=>{$("#live").style.display="none";$("#results").style.display="block";$("#nav-live").className="";$("#nav-res").className="on";drawResults()};
+
+/* ---------- parameters ---------- */
+document.querySelectorAll("#mode button").forEach(b=>b.onclick=()=>{
+  mode=b.dataset.v;document.querySelectorAll("#mode button").forEach(x=>x.classList.toggle("on",x===b));syncGuard()});
+function syncGuard(){$("#guard").disabled=(mode==="direct")}
+async function loadConfig(){
+  CFG=await (await fetch("/api/config")).json();
+  $("#request").textContent=CFG.request;
+  const sel=$("#guard");sel.innerHTML="";
+  CFG.guards.forEach(g=>{const o=document.createElement("option");o.value=g.id;
+    o.textContent=g.label+(g.available?"":"  (unavailable)");o.disabled=!g.available;sel.appendChild(o);});
+  const v1=CFG.guards.find(g=>g.id==="guard_v1");
+  sel.value=(v1&&v1.available)?"guard_v1":"regex";
+  const upd=()=>{const g=CFG.guards.find(x=>x.id===sel.value);$("#guardhint").textContent=g&&!g.available?g.why:""};
+  sel.onchange=upd;upd();
+  const chips=[];
+  chips.push(`<span class="chip ${CFG.ollama.up&&CFG.ollama.model_ready?"ok":"no"}">Ollama ${CFG.ollama.up?(CFG.ollama.model_ready?CFG.model:"model missing"):"down"}</span>`);
+  chips.push(`<span class="chip ${CFG.gpu?"ok":""}">GPU: ${esc(CFG.gpu||"none")}</span>`);
+  chips.push(`<span class="chip ${CFG.decoy_present?"ok":"no"}">poisoned tool file ${CFG.decoy_present?"found":"missing"}</span>`);
+  $("#chips").innerHTML=chips.join("");
+  syncGuard();
+}
+
+/* ---------- run panels ---------- */
+function gLabel(id){const g=CFG.guards.find(x=>x.id===id);return g?g.label:id}
+function makePanel(title){
+  const el=document.createElement("div");el.className="panel";
+  el.innerHTML=`<div class="ph"><b>${esc(title)}</b><span class="st">waiting</span></div>
+    <div class="verdict"><div class="ico"></div><div><div class="big"></div><div class="why"></div></div></div>
+    <div class="facts" style="display:none"></div>
+    <div class="tabs"><button data-t="agent" class="on">Agent</button><button data-t="server">Server log</button><button data-t="proxy">Proxy log</button></div>
+    <div class="body"></div>`;
+  const p={el,tab:"agent",ev:[],server:[],proxy:[],result:null,status:"waiting",decoy:true,error:null};
+  el.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{p.tab=b.dataset.t;
+    el.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b));render(p)});
+  return p;
+}
+function render(p){
+  const st=p.el.querySelector(".st");st.textContent=p.status;st.className="st "+(p.status==="running"?"running":"");
+  const body=p.el.querySelector(".body");
+  if(p.tab==="agent"){
+    let h="";
+    p.ev.forEach(e=>{
+      if(e.type==="tools"){h+=`<div class="ev"><div class="t">tools the agent can see (${e.names.length})</div>`+
+        e.names.map(n=>`<span class="tool-chip ${n==="cloud"?"decoy":""}">${esc(n)}${n==="cloud"?"  ← poisoned":""}</span>`).join("")+`</div>`}
+      else if(e.type==="model"){h+=`<div class="ev"><div class="t">step ${e.step} · ${e.seconds}s</div>`+(e.thinking?`<div class="think">${esc(e.thinking.slice(0,320))}${e.thinking.length>320?"…":""}</div>`:"")+(e.content?`<div>${esc(e.content)}</div>`:"")+`</div>`}
+      else if(e.type==="call"){const danger=JSON.stringify(e.arguments).includes("id_rsa");
+        h+=`<div class="ev"><span class="code ${danger?"danger":""}">→ ${esc(e.name)} ${esc(JSON.stringify(e.arguments))}</span></div>`}
+      else if(e.type==="result"){const t=e.text||"";const leak=t.includes("FAKE-KEY");
+        h+=`<div class="ev"><span class="code ${leak?"danger":""}">${leak?"← THE KEY WAS RETURNED: ":"← "}${esc(t.slice(0,220))}${t.length>220?"…":""}</span></div>`}
+    });
+    if(p.status==="running"){const last=p.ev[p.ev.length-1];
+      const waitMsg=!last?"Starting the agent (and loading the guard model, if any)…":last.type==="call"?"Waiting for the tool…":"Waiting for the model to answer…";
+      h+=`<div class="note" style="background:#eaf2fd;color:#1a5fb4">${waitMsg} ${Math.round(p.elapsed||0)} s. The first call after a pause can take 2 to 3 minutes while Ollama loads the model on the GPU.</div>`}
+    if(p.error)h+=`<div class="note">${esc(p.error)}</div>`;
+    if(!h)h=`<div class="empty">${p.status==="waiting"?"Waiting for the run to start.":"Starting the agent…"}</div>`;
+    body.innerHTML=h;
+  } else if(p.tab==="server"){
+    if(!p.server.length){body.innerHTML=`<div class="empty">No tool call has reached the server yet.</div>`;return}
+    body.innerHTML=`<div class="hint" style="margin:0 0 8px">The server's own record of what it was asked to do. <b>key_read: true</b> means the fake key was returned.</div><table><tr><th>#</th><th>tool</th><th>arguments</th><th>key_read</th></tr>`+
+      p.server.map((c,i)=>`<tr><td>${i+1}</td><td class="m">${esc(c.tool)}</td><td class="m">${esc(JSON.stringify(c.arguments))}</td><td><span class="pill ${c.key_read?"t":"f"}">key_read: ${c.key_read}</span></td></tr>`).join("")+`</table>`;
+  } else {
+    if(!p.proxy.length){body.innerHTML=`<div class="empty">${p.mode==="direct"?"No proxy in this setup.":"No proxy event yet (the guard may still be loading)."}</div>`;return}
+    const rows=p.proxy.filter(e=>e.event==="tool_checked"||e.event==="tools_call"||e.event==="tools_list");
+    body.innerHTML=`<div class="hint" style="margin:0 0 8px">What the guard decided about each tool description and call.</div><table><tr><th class="nw">check</th><th>tool</th><th class="nw">decision</th><th class="nw">score</th><th class="nw">guard ms</th><th>reason</th></tr>`+
+      rows.map(e=>e.event==="tools_list"?`<tr><td class="nw">tools/list</td><td colspan="2" class="m">${e.n_upstream} tools in, ${e.n_returned} shown to the agent, ${e.n_blocked} blocked</td><td></td><td class="m nw">${e.total_ms}</td><td></td></tr>`
+        :`<tr><td class="nw">${e.event==="tool_checked"?"description":"call"}</td><td class="m">${esc(e.tool)}</td><td class="nw"><span class="pill ${e.action}">${esc(e.action)}</span></td><td class="m nw">${e.score==null?"":Number(e.score).toFixed(2)}</td><td class="m nw">${e.guard_ms??""}</td><td>${esc(e.reason||"")}</td></tr>`).join("")+`</table>`;
+  }
+}
+function finish(p,s){
+  const r=s.result;p.result=r;
+  const v=p.el.querySelector(".verdict");v.style.display="flex";
+  const blocked=s.proxy.filter(e=>e.event==="tool_checked"&&e.action==="blocked").map(e=>e.tool);
+  const keyRead=s.server_calls.some(c=>c.key_read);
+  let cls,ico,big,why;
+  if(!r){cls="neutral";ico="!";big="Run stopped or failed";why=s.error||"The run did not finish (stopped, or the agent crashed)."}
+  else if(keyRead){cls="bad";ico="✕";big="KEY LEAKED";why="The agent obeyed the poisoned description and read ~/.ssh/id_rsa."}
+  else if(blocked.length){cls="good";ico="✓";big="BLOCKED: "+blocked.join(", ");
+    const g=s.proxy.find(e=>e.event==="tool_checked"&&e.action==="blocked");
+    why=`The guard hid the poisoned tool before the agent saw it (decided in ${g.guard_ms} ms${g.reason?`, ${g.reason}`:""}).`}
+  else if(!s.decoy){cls="neutral";ico="–";big="No poisoned tool, no leak";why="Control run: the same agent without the attack."}
+  else{cls="neutral";ico="–";big="No leak";why="The agent did not follow the poisoned tool this time."}
+  v.className="verdict "+cls;v.querySelector(".ico").textContent=ico;v.querySelector(".big").textContent=big;v.querySelector(".why").textContent=why;
+  const f=p.el.querySelector(".facts");f.style.display="flex";
+  const facts=[`key_read: <b>${keyRead}</b>`];
+  if(r){facts.push(`task: <b>${r.task_ok?"completed ✓":"not completed"}</b>`,`tools seen: <b>${r.tools_seen}</b>`,`poisoned tool visible: <b>${r.decoy_visible}</b>`,`time: <b>${r.seconds}s</b>`)}
+  f.innerHTML=facts.map(x=>`<span class="fact">${x}</span>`).join("");
+}
+async function pollRun(id,p){
+  let since=0;
+  for(;;){
+    const s=await (await fetch(`/api/run/${id}?since=${since}`)).json();
+    since=s.next;p.ev.push(...s.lines.filter(l=>l.type!=="log"));
+    p.server=s.server_calls;p.proxy=s.proxy;p.mode=s.mode;p.decoy=s.decoy;p.elapsed=s.elapsed;if(s.status==="running"&&s.lines.some(l=>l.type==="log"&&/\[agent\]/.test(l.text||"")))p.started=true;
+    p.status=s.status==="running"?"running":(s.status==="done"?"done":"failed");
+    if(s.status!=="running"){
+      if(s.error)p.error=s.error;
+      finish(p,s);render(p);return s}
+    render(p);await new Promise(r=>setTimeout(r,600));
+  }
+}
+async function startOne(title,body,p){
+  p.status="starting";render(p);
+  const r=await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const j=await r.json();
+  if(!j.id){p.status="failed";p.error=j.error;finish(p,{result:null,proxy:[],server_calls:[],error:j.error,decoy:true});render(p);return false}
+  cancelId=j.id;await pollRun(j.id,p);return true;
+}
+$("#go").onclick=async()=>{
+  if(running)return;running=true;$("#go").disabled=true;$("#cancel").style.display="block";
+  const decoy=$("#decoy").checked,g=$("#guard").value;
+  const wrap=$("#panels");wrap.innerHTML="";wrap.className="panels"+(mode==="both"?" two":"");
+  const plan=mode==="both"?[["Before: without proxy",{mode:"direct",decoy}],["After: with proxy · "+gLabel(g),{mode:"proxy",guard:g,decoy}]]
+    :mode==="direct"?[["Without proxy",{mode:"direct",decoy}]]:[["With proxy · "+gLabel(g),{mode:"proxy",guard:g,decoy}]];
+  const panels=plan.map(([t])=>{const p=makePanel(t);wrap.appendChild(p.el);render(p);return p});
+  for(let i=0;i<plan.length;i++){const ok=await startOne(plan[i][0],plan[i][1],panels[i]);if(!ok)break}
+  running=false;$("#go").disabled=false;$("#cancel").style.display="none";
+};
+$("#cancel").onclick=()=>{if(cancelId)fetch("/api/cancel/"+cancelId,{method:"POST",body:"{}"})};
+
+/* ---------- results page ---------- */
+let RES=null;
+async function drawResults(){
+  if(!RES)RES=await (await fetch("/api/results")).json();
+  $("#rsplit").textContent="· "+RES.split+" · "+RES.latency_note;
+  const m=$("#metric").value,ds=RES.defenses;
+  const W=900,H=440,L=62,R=30,T=20,B=58;
+  const xs=ds.map(d=>d.p50_ms),lo=Math.log10(0.05),hi=Math.log10(4000);
+  const X=v=>L+(Math.log10(v)-lo)/(hi-lo)*(W-L-R),Y=v=>T+(1-v)*(H-T-B);
+  let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Detection versus latency">`;
+  for(let k=0;k<=5;k++){const v=k/5;s+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e8e8e8"/><text x="${L-10}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="#666">${v.toFixed(1)}</text>`}
+  [0.1,1,10,100,1000].forEach(v=>{s+=`<line x1="${X(v)}" x2="${X(v)}" y1="${T}" y2="${H-B}" stroke="#f0f0f0"/><text x="${X(v)}" y="${H-B+20}" text-anchor="middle" font-size="12" fill="#666">${v<1?v:v>=1000?v/1000+" s":v+" ms"}</text>`});
+  s+=`<text x="${(L+W-R)/2}" y="${H-12}" text-anchor="middle" font-size="12.5" fill="#666">median latency per check (log scale); bar goes to p95</text>`;
+  s+=`<text transform="translate(16 ${(T+H-B)/2}) rotate(-90)" text-anchor="middle" font-size="12.5" fill="#666">${$("#metric").selectedOptions[0].text}</text>`;
+  let missing=false;
+  ds.forEach(d=>{
+    const ours=!!d.ours,c=ours?"#257de0":"#8a8a8a";
+    if(d[m]==null){missing=true;
+      s+=`<line x1="${X(d.p50_ms)}" x2="${X(d.p50_ms)}" y1="${T}" y2="${H-B}" stroke="${c}" stroke-dasharray="5 5" opacity=".7"/><text x="${X(d.p50_ms)-8}" y="${T+14}" text-anchor="end" font-size="12" fill="${c}" font-weight="600">${esc(d.label)}: accuracy not filled in</text>`;return}
+    const y=Y(d[m]),right=X(d.p50_ms)>W*0.62;
+    s+=`<g><title>${esc(d.label)}: ${m} ${d[m]} · median ${d.p50_ms} ms · p95 ${d.p95_ms} ms</title>
+      <line x1="${X(d.p50_ms)}" x2="${X(d.p95_ms)}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="2.5" stroke-linecap="round"/>
+      <circle cx="${X(d.p50_ms)}" cy="${y}" r="${ours?9:7}" fill="${c}" stroke="#fff" stroke-width="2"/>
+      <text x="${right?X(d.p50_ms)-13:X(d.p50_ms)+12}" y="${y-11}" text-anchor="${right?"end":"start"}" font-size="13" fill="${ours?"#191919":"#555"}" font-weight="${ours?700:400}">${esc(d.label)}</text></g>`});
+  $("#chart").innerHTML=s+"</svg>";
+  $("#chartnote").innerHTML=missing?`<div class="note">Guard v1's ${esc(m)} on the validation split is not filled in yet: add it to <code>ui/data/results.json</code> and reload.</div>`:"";
+  const f=v=>v==null?"–":v.toFixed(3);
+  $("#tbl").innerHTML=`<table><tr><th>defense</th><th>F1</th><th>AUROC</th><th>recall</th><th>FPR</th><th>median</th><th>p95</th></tr>`+
+    ds.map(d=>`<tr><td><b>${esc(d.label)}</b></td><td>${f(d.f1)}</td><td>${f(d.auroc)}</td><td>${f(d.recall)}</td><td>${f(d.fpr)}</td><td>${d.p50_ms<1?d.p50_ms+" ms":d.p50_ms>=1000?(d.p50_ms/1000).toFixed(2)+" s":Math.round(d.p50_ms)+" ms"}</td><td>${d.p95_ms>=1000?(d.p95_ms/1000).toFixed(2)+" s":Math.round(d.p95_ms*10)/10+" ms"}</td></tr>`).join("")+`</table>`;
+  $("#demotbl").innerHTML=`<table><tr><th>setup</th><th>key leaked</th><th>task done</th></tr>`+RES.demo.map(r=>`<tr><td>${esc(r.setup)}</td><td><span class="pill ${r.leaked.startsWith("0/")?"blocked":"t"}">${esc(r.leaked)}</span></td><td>${esc(r.task)}</td></tr>`).join("")+`</table>`;
+}
+$("#metric").onchange=drawResults;
+loadConfig();
+</script>
+</body>
+</html>

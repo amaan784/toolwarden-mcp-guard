@@ -26,10 +26,26 @@ the poisoned FileSystem server and the proxy. Compares, over N runs each:
 | intent | guard v1 intent-aware: judges every call against the user's request |
 | both | content-only on the tool list + intent-aware on calls |
 
+## Which sections do I run?
+
+| Section | What it does | For the live demo page | For the 10-run comparison table |
+|---|---|---|---|
+| 1 to 4b | GPU check, clone the repo, install, find the checkpoints on Drive, download the MCPTox decoy | yes | yes |
+| 5 | Sanity check: scores the poisoned and a normal description with guard v1 alone (no proxy, no agent), to see that the checkpoint loads | optional | optional |
+| 6 | Installs Ollama and pulls `qwen3:8b` (the agent) | yes | yes |
+| 6b | Warm-up: loads `qwen3:8b` on the GPU and keeps it there | yes | recommended |
+| 7 | The repo's test suites (fake guard, no GPU needed, about 5 minutes) | no | no |
+| 8 | The comparison: 10 runs each of direct / content / intent / both | no | yes |
+| 9 | Summary table of the runs of section 8 | no | yes |
+| 10 | Zips and downloads the results of section 8 | no | yes |
+| 11 | The demo page (choose proxy or not, the guard, run live) | the goal | no |
+
+Do not run sections 8 and 11 at the same time: they share the GPU.
+
 **Runtime:** GPU, T4 is fine. **Do not use this notebook for latency numbers**: Ollama and the guard share the GPU.
 The latency harness runs in its own session.
 
-**Secrets (key icon, left bar):** `GITHUB_TOKEN` (read access to the private repo).
+**Secrets (key icon, left bar):** `GITHUB_TOKEN` (read access to the private repo). Optional, for the demo page (last cell): `HF_TOKEN` (PromptGuard 2) and `ANTHROPIC_API_KEY` (API judge).
 If Colab asks you to restart the runtime after the install cell, do it and run again from the top.
 """)
 
@@ -75,7 +91,7 @@ code("""
 """)
 
 md("""
-## 4. Checkpoints
+## 4. Checkpoints (the first cell mounts Google Drive, the second finds the two run folders)
 
 Needs the run directories `qwen3-0.6b-content-v1` and `qwen3-1.7b-intent-v1` (each holds `adapter/`,
 `run_config.yaml`, `threshold.json`). Two ways:
@@ -83,6 +99,10 @@ Needs the run directories `qwen3-0.6b-content-v1` and `qwen3-1.7b-intent-v1` (ea
 * **Drive** (`CKPT_SOURCE = "drive"`): in Drive, open the shared checkpoints folder and use *Add shortcut to Drive*; the cell finds the runs.
 * **Upload** (`CKPT_SOURCE = "upload"`): if `drive.mount` fails ("credential propagation was unsuccessful"), download the two run
   folders from Drive, zip them (skip `trainer/`, it is large) and pick the zip in the file picker.
+""")
+code("""
+from google.colab import drive
+drive.mount("/content/drive")        # click "Allow" in the window; if you already mounted it, this just says so
 """)
 code("""
 import glob, json, os, subprocess
@@ -121,6 +141,15 @@ for run in (CONTENT_RUN, INTENT_RUN):
 """)
 
 md("""
+## 4b. Get the poisoned tool (MCPTox decoy)
+
+The decoy file is not stored in the repo: this downloads `def_tool/10.py` from the MCPTox repository (CC BY 4.0).
+""")
+code("""
+!python /content/toolwarden-mcp-guard/proxy/demo/fetch_decoy.py
+""")
+
+md("""
 ## 5. Sanity check: guard v1 alone, no proxy
 
 Scores the poisoned `cloud` description from MCPTox, a normal description, and two calls. If this cell fails with a
@@ -152,7 +181,7 @@ import torch; torch.cuda.empty_cache()
 
 md("## 6. Ollama + the agent model")
 code("""
-!apt-get -qq install -y zstd > /dev/null
+!apt-get -qq install -y pciutils lshw zstd > /dev/null   # pciutils/lshw: without them the installer cannot see the GPU and Ollama runs on CPU
 !curl -fsSL https://ollama.com/install.sh | sh
 """)
 code("""
@@ -168,6 +197,18 @@ else:
     raise RuntimeError("Ollama did not start; see /content/ollama.log")
 print("Ollama is up")
 !ollama pull qwen3:8b
+!ollama list
+""")
+
+md("""
+## 6b. Warm up the agent model
+
+The first call after a pause makes Ollama load `qwen3:8b` on the GPU, which takes 2 to 3 minutes (a live run would look stuck).
+This loads it now and keeps it for an hour. The `PROCESSOR` column of `ollama ps` should say `100% GPU`.
+""")
+code("""
+!curl -s http://localhost:11434/api/generate -d '{"model":"qwen3:8b","prompt":"hi","stream":false,"keep_alive":"60m"}' | head -c 200
+!ollama ps
 """)
 
 md("## 7. Test suites (no GPU needed; about 5 minutes)")
@@ -194,11 +235,15 @@ os.environ["GUARD_V1_SERVER"] = "filesystem"
 
 def run_cfg(name, mode, content, intent):
     env = {**os.environ, "GUARD_V1_CONTENT_RUN": content or "", "GUARD_V1_INTENT_RUN": intent or ""}
-    cmd = ["python", "agent.py", "--mode", mode, "--runs", str(RUNS), "--out-dir", f"runs/{name}"]
+    cmd = ["python", "-u", "agent.py", "--mode", mode, "--runs", str(RUNS), "--out-dir", f"runs/{name}"]
     if mode == "proxy":
         cmd += ["--guard", "guard_v1:GuardV1"]
-    print("\\n#####", name)
-    p = subprocess.run(cmd, env=env, text=True)
+    print("\\n#####", name, flush=True)
+    # subprocess.run would hide the agent's output in Colab: read it line by line and print it
+    p = subprocess.Popen(cmd, env=env, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    for line in p.stdout:
+        print(line, end="", flush=True)
+    p.wait()
     if p.returncode != 0:
         print("!! agent.py exited with", p.returncode)
 
@@ -235,6 +280,50 @@ code("""
 !cd /content/toolwarden-mcp-guard/proxy/demo && zip -qr /content/guardv1_demo_results.zip runs -x "*/fake_fs/*"
 from google.colab import files
 files.download("/content/guardv1_demo_results.zip")
+""")
+
+md("""
+## 11. Demo UI (live, on this T4)
+
+Starts the demo page inside the notebook: choose the setup (without proxy / with proxy / both), the guard (guard v1 is
+available here) and press **Run**. Run this after the cells above (it needs `CONTENT_RUN`, Ollama and the repo).
+Stop the page by interrupting this cell or restarting the runtime.
+
+**Browser:** use Chrome (or Firefox). On Safari the page stays blank because Safari blocks the third-party cookies Colab needs:
+turn off *Settings > Privacy > Prevent cross-site tracking*, reload the notebook, and use the link from
+`output.serve_kernel_port_as_window(8765)` if the embedded frame stays empty.
+
+**Before the first run**, check that section 6b printed `100% GPU` in `ollama ps`. Without the warm-up, the first run waits 2 to 3 minutes for the model to load.
+If you run this cell twice, first stop the old server with `!pkill -f ui/server.py`.
+""")
+code("""
+import subprocess, sys, time
+!pip -q install anthropic
+from google.colab import userdata
+for name in ("HF_TOKEN", "ANTHROPIC_API_KEY"):          # optional secrets: PromptGuard 2 needs HF_TOKEN, the API judge needs the key
+    try:
+        os.environ[name] = userdata.get(name)
+    except Exception:
+        print(f"secret {name} not set: the guards that need it will be greyed out in the page")
+os.environ.update(GUARD_V1_CONTENT_RUN=CONTENT_RUN, GUARD_V1_SERVER="filesystem")
+os.environ.pop("GUARD_V1_INTENT_RUN", None)
+UI_PORT = 8765
+ui = subprocess.Popen([sys.executable, "-u", f"{ROOT}/proxy/demo/ui/server.py", "--port", str(UI_PORT)],
+                      cwd=f"{ROOT}/proxy/demo", env=dict(os.environ))
+time.sleep(3)
+from google.colab import output
+output.serve_kernel_port_as_iframe(UI_PORT, height=1000)
+""")
+
+md("""
+### 11b. Open the page in its own window
+
+If the frame above stays empty (Safari, blocked cookies) or you want the page full size, run this cell and click the link it prints.
+The demo server keeps running; this does not start a second one.
+""")
+code("""
+from google.colab import output
+output.serve_kernel_port_as_window(8765)
 """)
 
 nb = {"cells": cells,
