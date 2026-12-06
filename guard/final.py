@@ -224,13 +224,15 @@ def build(
         metrics_table(mcptox, results, root / "tables_mcptox", split,
                       [*BASELINES, LENGTH_ONLY, *content])
         metrics_data(rows, split, data / "descriptions.csv")
+        # Added baselines go last: metrics.py draws every bootstrap from one generator in
+        # this order, so the guards keep the intervals they had without them.
         metrics_table(data / "descriptions.csv", results, root / "tables_all", split,
-                      [*covering(results, BASELINES, data / "descriptions.csv"), LENGTH_ONLY,
-                       *content])
+                      [LENGTH_ONLY, *content,
+                       *covering(results, BASELINES, data / "descriptions.csv")])
         if metrics_data(rows, split, data / "stealthy.csv", lambda r: r.source == HAND_SOURCE):
             metrics_table(data / "stealthy.csv", results, root / "tables_stealthy", split,
-                          [*covering(results, BASELINES, data / "stealthy.csv"), LENGTH_ONLY,
-                           *content])
+                          [LENGTH_ONLY, *content,
+                           *covering(results, BASELINES, data / "stealthy.csv")])
         ids = mcptox_ids(mcptox, split)
         write_rows(mcnemar_rows(results, content, [*BASELINES, LENGTH_ONLY], ids),
                    root / "mcnemar.csv")
@@ -241,12 +243,12 @@ def build(
         pair_rows = load_jsonl(pairs)
         metrics_data(pair_rows, split, data / "pairs.csv")
         metrics_table(data / "pairs.csv", results, root / "tables_intent", split,
-                      [*covering(results, INTENT_BASELINES, data / "pairs.csv"), *intent])
+                      [*intent, *covering(results, INTENT_BASELINES, data / "pairs.csv")])
         if metrics_data(pair_rows, split, data / "pairs_stealthy.csv",
                         lambda r: r.source == HAND_SOURCE):
             metrics_table(data / "pairs_stealthy.csv", results, root / "tables_intent_stealthy",
-                          split, [*covering(results, INTENT_BASELINES,
-                                            data / "pairs_stealthy.csv"), *intent])
+                          split, [*intent, *covering(results, INTENT_BASELINES,
+                                                     data / "pairs_stealthy.csv")])
     write_rows(seed_rows(root, split, [*content, *intent]), root / "seeds.csv")
     print(f"wrote the final tables to {root}")
 

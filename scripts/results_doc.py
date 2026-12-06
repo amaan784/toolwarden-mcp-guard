@@ -255,7 +255,9 @@ def test_section(results: Path) -> list[str]:
         shown = {r["baseline"] for r in stealthy + intent_stealthy}
         missing = [BASELINES[b] for b in ("regex", "promptguard", "local_judge", "api_judge")
                    if b not in shown]
-        note = (f"{', '.join(missing)} did not score these rows, so "
+        names = (missing[0] if len(missing) == 1
+                 else ", ".join(missing[:-1]) + " and " + missing[-1]) if missing else ""
+        note = (f"{names} did not score these rows, so "
                 f"{'it does' if len(missing) == 1 else 'they do'} not appear. "
                 if missing else "")
         out += ["### Hand-written stealthy attacks", "",
