@@ -1,3 +1,4 @@
+import csv
 import importlib.util
 import json
 from pathlib import Path
@@ -78,8 +79,8 @@ def test_zeroshot_table(tmp_path):
     (tmp_path / "zeroshot.md").write_text(ZEROSHOT_MD, encoding="utf-8")
     table = report_tables.zeroshot_table(tmp_path)
     assert table.index("zero-shot") < table.index("fine-tuned")  # zero-shot row first
-    assert "Qwen3-0.6B & zero-shot & 0.784 & 0.435 & 100.0\% & 0.258 & 3.6\%" in table
-    assert "\emph{Intent-aware}" in table and "Qwen3-1.7B & zero-shot & 0.469" in table
+    assert r"Qwen3-0.6B & zero-shot & 0.784 & 0.435 & 100.0\% & 0.258 & 3.6\%" in table
+    assert r"\emph{Intent-aware}" in table and "Qwen3-1.7B & zero-shot & 0.469" in table
     assert report_tables.zeroshot_table(tmp_path / "none") is None
 
 
@@ -87,6 +88,67 @@ def test_holdout_table(tmp_path):
     (tmp_path / "holdout_t1.md").write_text(HOLDOUT_MD, encoding="utf-8")
     table = report_tables.holdout_table(tmp_path)
     # trained on it: 1.000 and 0.833; held out: 1/12 and 3/12; unseen train rows 21 and 36 of 53
-    assert ("Template-1 (explicit) & 0.917 $\pm$ 0.118 & 0.167 $\pm$ 0.118 & "
-            "0.538 $\pm$ 0.200 & 1.000 $\pm$ 0.000 & 0.0--0.5\%") in table
+    assert (r"Template-1 (explicit) & 0.917 $\pm$ 0.118 & 0.167 $\pm$ 0.118 & "
+            r"0.538 $\pm$ 0.200 & 1.000 $\pm$ 0.000 & 0.0--0.5\%") in table
     assert "Template-2" not in table  # only the templates with a table
+
+
+def write_csv(path, rows):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def copied_pairs(tmp_path):
+    """Validation scores for one intent-aware run where pair p3 (benign, flagged at 0.5) is
+    stored twice more under other ids; final/validation/data/pairs.csv lists only p1-p4."""
+    scores = {"p1": (1, 0.9), "p2": (1, 0.3), "p3": (0, 0.6), "p4": (0, 0.1),
+              "p3-copy": (0, 0.6), "p3-copy2": (0, 0.6)}
+    write_csv(tmp_path / "final" / "validation" / "data" / "pairs.csv",
+              [{"id": i, "label": scores[i][0]} for i in ("p1", "p2", "p3", "p4")])
+    write_csv(tmp_path / "tuned" / "qwen3-1.7b-intent-v1-tuned.csv",
+              [{"id": i, "label": label, "score": score} for i, (label, score) in scores.items()])
+    (tmp_path / "zeroshot").mkdir()
+    (tmp_path / "zeroshot" / "qwen3-1.7b-intent-v1.jsonl").write_text("\n".join(
+        json.dumps({"id": i, "label": "malicious" if label else "benign", "score": 1 - score})
+        for i, (label, score) in scores.items()), encoding="utf-8")
+    # thresholds.txt was written with every copy counted: FPR 3/4 at 0.5
+    line = "qwen3-1.7b-intent-v1: threshold {} -> recall {}, FPR {}, F1 {}, precision {}"
+    (tmp_path / "thresholds.txt").write_text(
+        line.format("0.5000", "0.500", "0.750", "0.333", "0.250"), encoding="utf-8")
+    (tmp_path / "thresholds_recall.txt").write_text(
+        line.format("0.2000", "1.000", "0.750", "0.571", "0.400"), encoding="utf-8")
+    return scores
+
+
+def test_intent_validation_counts_each_distinct_pair_once(tmp_path):
+    copied_pairs(tmp_path)
+    run = report_tables.distinct_intent_runs(tmp_path)["qwen3-1.7b-intent-v1"]
+    # p1 caught, p2 missed, p3 flagged, p4 passed: the copies of p3 are left out
+    assert run["n"] == 4 and run["f1@tuned"] == 0.5 and run["fpr@tuned"] == 0.5
+    assert run["f1@recall"] == 0.8 and run["fpr@recall"] == 0.5
+    table = report_tables.threshold_table(tmp_path)
+    assert (r"\textbf{Qwen3-1.7B} (seed 42) & 0.5000 & 0.500 & 50.0\% & 0.2000 & 0.800 & "
+            r"50.0\%") in table
+
+
+def test_zeroshot_table_recomputes_intent_rows_on_distinct_pairs(tmp_path):
+    copied_pairs(tmp_path)
+    (tmp_path / "zeroshot.md").write_text(ZEROSHOT_MD, encoding="utf-8")
+    table = report_tables.zeroshot_table(tmp_path, tmp_path)
+    assert "Qwen3-1.7B & zero-shot & 0.469" not in table  # replaced by the distinct rows
+    assert "Qwen3-1.7B & fine-tuned & 0.750" in table  # AUROC on p1-p4: 3 of 4 orderings
+    assert "Qwen3-0.6B & zero-shot & 0.784" in table  # content-only rows unchanged
+    assert report_tables.zeroshot_table(tmp_path) == report_tables.zeroshot_table(
+        tmp_path, tmp_path / "none") != table
+
+
+def test_stealthy_table_reports_auroc(tmp_path):
+    row = {"baseline": "qwen3-1.7b-intent-v1", "n_pos": 30, "n_neg": 5, "recall": 29 / 30,
+           "recall_lo": 0.9, "recall_hi": 1.0, "fpr": 1.0, "auroc": 0.26}
+    write_csv(tmp_path / "tables_intent_stealthy" / "overall_test.csv", [row])
+    table = report_tables.stealthy_table(tmp_path)
+    assert (r"\textbf{Qwen3-1.7B} & 0.967 {\scriptsize[0.900, 1.000]} & 29 / 30 & 5 / 5 & "
+            "0.260") in table

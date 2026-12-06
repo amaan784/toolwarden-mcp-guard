@@ -27,10 +27,14 @@ import sys
 from collections import Counter, defaultdict
 from collections.abc import Iterable
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:  # guard.config, when run as a script from any folder
     sys.path.insert(0, str(ROOT))
+
+from guard.predict import sanity_summary  # noqa: E402
+from guard.tune import pick_threshold, with_threshold  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("results_doc", ROOT / "scripts" / "results_doc.py")
 results_doc = importlib.util.module_from_spec(_spec)
@@ -235,7 +239,7 @@ def stealthy_rows(rows: list[dict[str, str]]) -> list[list[str]]:
         caught = round(float(r["recall"]) * int(r["n_pos"]))
         flagged = round(float(r["fpr"]) * int(r["n_neg"]))
         out.append([display(r["baseline"]), ci(r, "recall"), f"{caught} / {r['n_pos']}",
-                    f"{flagged} / {r['n_neg']}"])
+                    f"{flagged} / {r['n_neg']}", num(r["auroc"])])
     return out
 
 
@@ -251,8 +255,8 @@ def stealthy_table(final: Path) -> str | None:
     if intent:
         groups[len(body)] = "Intent-aware: the request, the description and the call"
         body += stealthy_rows(intent)
-    return tabular("lrrr", ["Defense", "Recall", "Attacks caught", "Twins flagged"], body,
-                   groups)
+    return tabular("lrrrr", ["Defense", "Recall", "Attacks caught", "Twins flagged", "AUROC"],
+                   body, groups)
 
 
 def intent_table(final: Path) -> str | None:
@@ -330,18 +334,87 @@ def length_bins_table(final: Path) -> str | None:
     return tabular("l" + "r" * len(bins), columns, body)
 
 
+# ---------------------------------------------------------------- validation, intent-aware
+# MCPTox repeats some request-call pairs under several ids. guard.final counts each distinct
+# pair once and lists the ids it kept in final/<split>/data/pairs.csv; the validation sheet
+# and thresholds*.txt counted every copy, so the intent-aware validation rows are recomputed
+# here from the saved scores on the kept ids. Thresholds stay as they were picked.
+
+
+def distinct_ids(results: Path, split: str = "validation") -> set[str]:
+    """Pair ids guard.final kept for `split` (each distinct request-call pair once)."""
+    return {r["id"] for r in read_csv(results / "final" / split / "data" / "pairs.csv")}
+
+
+def scored(path: Path, keep: set[str]) -> list[dict[str, Any]]:
+    """guard.tune records ({id, label, score}) from a results CSV or predictions JSONL,
+    restricted to the ids in `keep`."""
+    if not path.exists():
+        return []
+    if path.suffix == ".jsonl":
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()
+                if line.strip()]
+        records = [{"id": r["id"], "label": r["label"], "score": float(r["score"])}
+                   for r in rows]
+    else:
+        records = [{"id": r["id"], "label": "malicious" if r["label"] == "1" else "benign",
+                    "score": float(r["score"])} for r in read_csv(path)]
+    return [r for r in records if r["id"] in keep]
+
+
+def at(records: list[dict[str, Any]], threshold: float) -> dict[str, Any]:
+    return sanity_summary(with_threshold(records, threshold))
+
+
+def distinct_intent_runs(results: Path) -> dict[str, dict[str, float]]:
+    """Validation metrics of each intent-aware run on the distinct pairs, at 0.5 and at its
+    F1-rule and recall-rule thresholds; empty when the inputs are missing."""
+    keep = distinct_ids(results)
+    f1 = read_thresholds(results / "thresholds.txt")
+    recall = read_thresholds(results / "thresholds_recall.txt")
+    out = {}
+    for run, row in f1.items():
+        records = scored(results / "tuned" / f"{run}-tuned.csv", keep)
+        if "-intent-" not in f"{run}-" or not records:
+            continue
+        half, tuned = at(records, 0.5), at(records, float(row["threshold"]))
+        out[run] = {"n": len(records), "f1@0.5": half["f1"], "fpr@0.5": half["fpr"],
+                    "auroc@0.5": half["auroc"], "f1@tuned": tuned["f1"],
+                    "fpr@tuned": tuned["fpr"]}
+        if run in recall:
+            by_recall = at(records, float(recall[run]["threshold"]))
+            out[run] |= {"f1@recall": by_recall["f1"], "fpr@recall": by_recall["fpr"]}
+    return out
+
+
+def seed_summary(runs: dict[str, dict[str, float]], group: str) -> dict[str, str]:
+    """A results_sheet_seeds-style row (`<metric>_mean`, `<metric>_std`) for one group."""
+    members = [m for name, m in runs.items() if SEED_SUFFIX.sub("", name) == group]
+    row = {}
+    for metric in ("f1@0.5", "fpr@0.5", "auroc@0.5", "f1@tuned", "fpr@tuned"):
+        values = [m[metric] for m in members]
+        row[f"{metric}_mean"] = str(statistics.mean(values))
+        row[f"{metric}_std"] = str(statistics.stdev(values) if len(values) > 1 else 0.0)
+    return row
+
+
 def val_seeds_table(results: Path) -> str | None:
     rows = read_csv(results / "sheet" / "results_sheet_seeds.csv")
     if not rows:
         return None
+    distinct = distinct_intent_runs(results)
+    n_pairs = len(distinct_ids(results)) if distinct else None
+    pairs = f"{n_pairs:,} distinct request--call pairs" if n_pairs else "request--call pairs"
     body, groups = [], {}
     for fmt, title in (("content-only", "Content-only (266 descriptions)"),
-                       ("intent-aware", "Intent-aware (1,069 request--call pairs)")):
+                       ("intent-aware", f"Intent-aware ({pairs})")):
         chosen = sorted((r for r in rows if r["format"] == fmt and "-lenbal" not in r["group"]),
                         key=lambda r: guard_key(r["group"]))
         groups[len(body)] = title
         for r in chosen:
             n = len(r["seeds"].split())
+            if fmt == "intent-aware" and distinct:
+                r = {**r, **seed_summary(distinct, r["group"])}
             body.append([display(r["group"]), str(n), mean_std(r, "f1@0.5", n),
                          mean_std(r, "fpr@0.5", n, True), mean_std(r, "auroc@0.5", n),
                          mean_std(r, "f1@tuned", n), mean_std(r, "fpr@tuned", n, True)])
@@ -365,11 +438,16 @@ def threshold_table(results: Path) -> str | None:
     recall = read_thresholds(results / "thresholds_recall.txt")
     if not f1 or not recall:
         return None
+    distinct = distinct_intent_runs(results)
     body, groups = [], {}
     for fmt, title in (("-content-", "Content-only"), ("-intent-", "Intent-aware")):
         groups[len(body)] = title
         for run in sorted((r for r in f1 if fmt in f"{r}-" and r in recall), key=guard_key):
             a, b = f1[run], recall[run]
+            if run in distinct:  # the same thresholds, each distinct pair once
+                d = distinct[run]
+                a = {**a, "f1": d["f1@tuned"], "fpr": d["fpr@tuned"]}
+                b = {**b, "f1": d["f1@recall"], "fpr": d["fpr@recall"]}
             seed = "" if SEED_SUFFIX.search(run) else " (seed 42)"
             body.append([display(run) + seed, num(a["threshold"], 4), num(a["f1"]), pct(a["fpr"]),
                          num(b["threshold"], 4), num(b["f1"]), pct(b["fpr"])])
@@ -416,10 +494,33 @@ def backbone(name: str) -> str:
     return next((label for key, label in BACKBONES.items() if name.startswith(key)), name)
 
 
-def zeroshot_table(extras: Path) -> str | None:
+def distinct_zeroshot(results: Path, run: str) -> list[dict[str, str]]:
+    """Zero-shot and fine-tuned rows for an intent-aware run on the distinct validation
+    pairs, as guard.extras computes them (rule re-applied on these rows); empty when the
+    scores are missing."""
+    keep = distinct_ids(results)
+    out = []
+    for version, path in (("zero-shot", results / "zeroshot" / f"{run}.jsonl"),
+                          ("fine-tuned", results / "tuned" / f"{run}-tuned.csv")):
+        records = scored(path, keep)
+        if not records:
+            return []
+        half, rule = at(records, 0.5), pick_threshold(records)["metrics"]
+        out.append({"run": run, "version": version, "AUROC": str(half["auroc"]),
+                    "F1 at 0.5": str(half["f1"]), "FPR at 0.5": str(half["fpr"]),
+                    "F1 (rule)": str(rule["f1"]), "FPR (rule)": str(rule["fpr"])})
+    return out
+
+
+def zeroshot_table(extras: Path, results: Path | None = None) -> str | None:
     rows = md_rows(extras / "zeroshot.md")
     if not rows:
         return None
+    if results is not None and (results / "final" / "validation" / "data" / "pairs.csv").exists():
+        for run in sorted({r["run"] for r in rows if "-intent-" in r["run"]}):
+            recomputed = distinct_zeroshot(results, run)
+            if recomputed:
+                rows = [r for r in rows if r["run"] != run] + recomputed
     body, groups = [], {}
     for part, label in (("-content-", "Content-only"), ("-intent-", "Intent-aware")):
         chosen = sorted((r for r in rows if part in r["run"]),
@@ -475,7 +576,7 @@ TABLES = {
     "val_seeds": lambda a: val_seeds_table(a.results),
     "ablation_threshold": lambda a: threshold_table(a.results),
     "ablation_length": lambda a: length_ablation_table(a.results, a.final),
-    "ablation_zeroshot": lambda a: zeroshot_table(a.extras),
+    "ablation_zeroshot": lambda a: zeroshot_table(a.extras, a.results),
     "ablation_holdout": lambda a: holdout_table(a.extras),
 }
 
