@@ -23,6 +23,28 @@ split is scored once (the step refuses to score it again):
     modal run scripts/modal_app.py --steps final-val,final-tables --runs qwen3-0.6b-content-v1
     modal run scripts/modal_app.py --steps final-test,final-tables
 
+Zero-shot check: the base models of the named runs, without their adapters, on validation
+(results/zeroshot/<run>.jsonl):
+
+    modal run scripts/modal_app.py --steps zeroshot
+        --runs qwen3-0.6b-content-v1,qwen3-1.7b-intent-v1
+
+Latency at batch size 1 (guard.timing; results/latency/<gpu>/<run>.json):
+
+    GUARD_GPU=T4 modal run scripts/modal_app.py --steps latency --runs qwen3-1.7b-intent-v1
+
+Held-out template: build data without one MCPTox template's training rows, put it on the
+volume, train on it, then score the full train split (the dropped rows are unseen):
+
+    python -m data.build_guard_data --out-dir modal-outputs/data_holdout_t3
+        --holdout-paradigm Template-3
+    modal volume put toolwarden-outputs
+        modal-outputs/data_holdout_t3/guard_descriptions.jsonl
+        data_holdout_t3/guard_descriptions.jsonl
+    modal run scripts/modal_app.py --steps qwen3-0.6b-content --tag no-t3 --seeds 42,1,2
+        --overrides "data.path=/outputs/data_holdout_t3/guard_descriptions.jsonl"
+    modal run scripts/modal_app.py --steps train-scores --runs qwen3-0.6b-content-v1-no-t3
+
 The code and Member A's four data files are uploaded from this checkout (data/processed/
 is git-ignored but read from your disk), so uncommitted changes run too. Runs, results and
 tables go to the Modal volume `toolwarden-outputs`, which persists between runs:
@@ -60,9 +82,15 @@ DATA_FILES = (
 CONTENT = ("qwen3-0.6b-content", "modernbert-content", "qwen3-1.7b-content")
 INTENT = ("qwen3-0.6b-intent", "modernbert-intent", "qwen3-1.7b-intent")
 FINAL = {"final-val": "validation", "final-test": "test"}  # GPU step -> split scored
+ZEROSHOT = "zeroshot"  # GPU step: the --runs' base models without their adapters, validation
+LATENCY = "latency"  # GPU step: the --runs timed at batch size 1 on validation (guard.timing)
+# GPU step: the --runs scored on the train split of the full data. For a run trained with
+# --holdout-paradigm, the held-out template's training rows are rows it never saw.
+TRAIN_SCORES = "train-scores"
+EXTRA_GPU = (ZEROSHOT, LATENCY, TRAIN_SCORES)
 # CPU-only steps, run after the GPU steps in a container without a GPU.
 ANALYSIS = ("tune", "length", "sheet", "compare", "final-tables")
-STEPS = ("smoke", *CONTENT, *INTENT, *FINAL, *ANALYSIS)
+STEPS = ("smoke", *CONTENT, *INTENT, *FINAL, *EXTRA_GPU, *ANALYSIS)
 BASELINES = ("regex", "promptguard", "local_judge", "api_judge")
 DEFAULT_STEPS = "smoke,qwen3-0.6b-content,modernbert-content,tune,sheet,compare"
 DEFAULT_SEED = 42
@@ -185,6 +213,55 @@ def final_commands(split: str, only: Sequence[str] = ()) -> list[list[str]]:
     return cmds
 
 
+def zeroshot_commands(runs: Sequence[str]) -> list[list[str]]:
+    """guard.predict --no-adapter for each named run on the validation split: its base
+    model with the same prompt and label words, before any training."""
+    if not runs:
+        raise SystemExit("the zeroshot step needs --runs (one run per base model and format)")
+    root = Path(OUT) / "results" / "zeroshot"
+    cmds = [build_data_command()]
+    for run in runs:
+        cmds.append([
+            "python", "-m", "guard.predict", "--run-dir", f"{OUT}/runs/{run}", "--no-adapter",
+            "--split", "validation", "--out", str(root / f"{run}.jsonl"),
+            "--results-csv", str(root / f"{run}.csv"),
+        ])
+    return cmds
+
+
+def latency_commands(runs: Sequence[str]) -> list[list[str]]:
+    """guard.timing for each named run: every validation row twice, batch size 1."""
+    if not runs:
+        raise SystemExit("the latency step needs --runs")
+    root = Path(OUT) / "results" / "latency" / GPU.split(",")[0].lower()
+    cmds = [build_data_command()]
+    for run in runs:
+        cmds.append([
+            "python", "-m", "guard.timing", "--run-dir", f"{OUT}/runs/{run}",
+            "--out", str(root / f"{run}.json"), "--rows-csv", str(root / f"{run}_rows.csv"),
+        ])
+    return cmds
+
+
+def train_score_commands(runs: Sequence[str]) -> list[list[str]]:
+    """guard.predict on the train split of the full data files for each named run."""
+    import yaml
+
+    if not runs:
+        raise SystemExit("the train-scores step needs --runs")
+    root = Path(OUT) / "results" / "train_scores"
+    cmds = [build_data_command()]
+    for run in runs:
+        config = yaml.safe_load(Path(OUT, "runs", run, "run_config.yaml").read_text("utf-8"))
+        data = "guard_pairs" if config["data"]["format"] == "intent-aware" else "guard_descriptions"
+        cmds.append([
+            "python", "-m", "guard.predict", "--run-dir", f"{OUT}/runs/{run}",
+            "--data", f"{OUT}/data/{data}.jsonl", "--split", "train",
+            "--out", str(root / f"{run}.jsonl"),
+        ])
+    return cmds
+
+
 def _run(cmd: list[str], env: dict[str, str], save: Path | None = None) -> None:
     """Run a command in the code dir, echo it, and optionally keep its output in a file."""
     print("$", shlex.join(cmd), flush=True)
@@ -288,13 +365,19 @@ def run_steps(
 ) -> None:
     env = {**os.environ, "GUARD_GIT_COMMIT": commit, "HF_HOME": HF_CACHE,
            "PYTHONUNBUFFERED": "1"}
-    train = [s for s in steps if s not in FINAL]
+    train = [s for s in steps if s not in FINAL and s not in EXTRA_GPU]
     for cmd in commands(train, seeds, wandb, tag, overrides) if train else []:
         _run(cmd, env)
         outputs.commit()  # keep finished runs even if a later step fails
     for step in (s for s in steps if s in FINAL):
         # No W&B: the final scores must not overwrite each run's validation summary.
         for cmd in final_commands(FINAL[step], runs):
+            _run(cmd, {**env, "WANDB_MODE": "disabled"})
+            outputs.commit()
+    extra = {ZEROSHOT: zeroshot_commands, LATENCY: latency_commands,
+             TRAIN_SCORES: train_score_commands}
+    for step in (s for s in steps if s in extra):  # never logged to W&B
+        for cmd in extra[step](runs):
             _run(cmd, {**env, "WANDB_MODE": "disabled"})
             outputs.commit()
     hf_cache.commit()
@@ -335,7 +418,7 @@ def main(
         bad = [o for o in override_list if "=" not in o]
         if bad or (override_list and not tag) or not re.fullmatch(r"[a-z0-9-]*", tag):
             raise SystemExit("use --tag <lowercase-name> with --overrides 'key=value ...'")
-        run_list = [r.strip() for r in runs.split(",") if r.strip()]  # final steps only
+        run_list = [r.strip() for r in runs.split(",") if r.strip()]  # final, zeroshot
         run_steps.remote(gpu_steps, seed_list, WANDB, commit, tag, override_list, run_list)
     if cpu_steps:
         run_analysis.remote(cpu_steps)
