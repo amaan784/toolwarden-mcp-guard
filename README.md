@@ -16,21 +16,30 @@ adding less latency per check?
 implicit-stealthy attacks, at a false positive rate of 5% or less and with lower p95
 latency on a T4.
 
-## Results so far (validation)
+## Results (test split)
 
-| Defense | F1 | FPR |
-|---|---|---|
-| Local judge (Qwen3-8B) | 0.775 | 2.6% |
-| API judge (Claude Haiku) | 0.980 | 1.6% |
-| Guard: ModernBERT-base | 0.976 ± 0.014 | 1.4% |
-| Guard: Qwen3-0.6B (QLoRA) | 0.976 ± 0.018 | 1.9% |
-| Guard: Qwen3-1.7B (QLoRA) | 0.984 ± 0.010 | 0.5% |
+| Defense | F1 | FPR | p95 latency (T4) |
+|---|---|---|---|
+| Regex | 0.612 | 1.9% | < 0.001 s |
+| PromptGuard 2 | 0.047 | 1.9% | 0.043 s |
+| Local judge (Qwen3-8B) | 0.915 | 1.4% | 1.444 s |
+| API judge (Claude Haiku) | 0.988 | 1.0% | 2.094 s |
+| Guard: ModernBERT-base | 0.987 ± 0.006 | 0.3% | not measured |
+| Guard: Qwen3-0.6B (QLoRA) | 0.996 ± 0.004 | 0.0% | 0.235 s |
+| Guard: Qwen3-1.7B (QLoRA) | 0.998 ± 0.004 | 0.0% | not measured |
 
-Content-only task, 266 descriptions; guards are mean ± std over 3 seeds at threshold 0.5.
-On the intent-aware task (1,069 request–call pairs) the Qwen3-1.7B guard reaches F1
-0.923 ± 0.006 at 2.9% FPR. Full tables with confidence intervals, tuned thresholds and
-attack types: [docs/results.md](docs/results.md). Test-set results (Dec 3) and latency
-are still to come.
+Content-only task on the 290 MCPTox test descriptions (80 poisoned, 210 benign), from
+servers never seen in training or threshold tuning. Guards use the threshold picked on
+validation and are mean ± std over 3 seeds; the test split was scored once. The Qwen3-0.6B
+guard makes fewer errors than the local judge (McNemar p = 0.0005) and is level with the
+API judge (p = 1.0) at about a ninth of its p95 latency, with no network call.
+
+The 30 hand-written stealthy attacks are harder: from the description alone the
+content-only guard catches 8. The intent-aware Qwen3-1.7B guard, which also reads the
+user's request and the proposed call, catches 29, but it also flags all 5 benign twins. On
+all 1,091 test request–call pairs it reaches F1 0.964 ± 0.009 at 3.8% FPR. Full tables
+with confidence intervals, seeds, attack types, length bins and the validation results:
+[docs/results.md](docs/results.md).
 
 ## Dataset (v1.0)
 
