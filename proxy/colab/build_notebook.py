@@ -91,7 +91,7 @@ code("""
 """)
 
 md("""
-## 4. Checkpoints
+## 4. Checkpoints (the first cell mounts Google Drive, the second finds the two run folders)
 
 Needs the run directories `qwen3-0.6b-content-v1` and `qwen3-1.7b-intent-v1` (each holds `adapter/`,
 `run_config.yaml`, `threshold.json`). Two ways:
@@ -99,6 +99,10 @@ Needs the run directories `qwen3-0.6b-content-v1` and `qwen3-1.7b-intent-v1` (ea
 * **Drive** (`CKPT_SOURCE = "drive"`): in Drive, open the shared checkpoints folder and use *Add shortcut to Drive*; the cell finds the runs.
 * **Upload** (`CKPT_SOURCE = "upload"`): if `drive.mount` fails ("credential propagation was unsuccessful"), download the two run
   folders from Drive, zip them (skip `trainer/`, it is large) and pick the zip in the file picker.
+""")
+code("""
+from google.colab import drive
+drive.mount("/content/drive")        # click "Allow" in the window; if you already mounted it, this just says so
 """)
 code("""
 import glob, json, os, subprocess
@@ -309,6 +313,17 @@ ui = subprocess.Popen([sys.executable, "-u", f"{ROOT}/proxy/demo/ui/server.py", 
 time.sleep(3)
 from google.colab import output
 output.serve_kernel_port_as_iframe(UI_PORT, height=1000)
+""")
+
+md("""
+### 11b. Open the page in its own window
+
+If the frame above stays empty (Safari, blocked cookies) or you want the page full size, run this cell and click the link it prints.
+The demo server keeps running; this does not start a second one.
+""")
+code("""
+from google.colab import output
+output.serve_kernel_port_as_window(8765)
 """)
 
 nb = {"cells": cells,
