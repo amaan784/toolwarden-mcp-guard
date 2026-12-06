@@ -10,7 +10,7 @@ status table and Member B's requirements for the metrics module.
 | Metrics module | `baselines/metrics.py` | done (guards and baselines, see below) |
 | First baseline table on MCPTox | `baselines/results/tables/` | done |
 | MCP guard proxy + poisoned FileSystem demo | `proxy/` | done, guard v1 connected (`proxy/guard_v1.py`) |
-| Latency harness (p50/p95 per check on T4) | `baselines/latency_harness.py`, `baselines/LATENCY.md` | done for the content-only guard and the baselines; intent-aware guard not timed yet |
+| Latency harness (p50/p95 per check on T4) | `baselines/latency_harness.py`, `baselines/LATENCY.md` | done for the content-only guard and the baselines; intent-aware guard timed on a Modal T4 (p95 0.424 s, `guard/timing.py`, docs/extra-analyses.md) |
 
 ## What the guard needs from the metrics module (Member B's requirements)
 

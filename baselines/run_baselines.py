@@ -4,6 +4,7 @@ Examples:
   python run_baselines.py --input mcptox.csv --baseline regex promptguard
   python run_baselines.py --input mcptox.csv --baseline local_judge --limit 20   # timing test
   python run_baselines.py --input mcptox.csv --baseline local_judge api_judge --stratified-n 300
+  python run_baselines.py --input pairs_test.csv --baseline local_judge_intent   # make_eval_csv.py pairs
 
 Output: results/<baseline>.csv with columns id, attack_type, label, score, pred, baseline,
 latency_s, ok, note. Re-running resumes where it stopped.
@@ -29,6 +30,12 @@ def get_baseline(name):
     if name == "api_judge":
         from judges import ApiJudge
         return ApiJudge()
+    if name == "local_judge_intent":
+        from judges import LocalIntentJudge
+        return LocalIntentJudge()
+    if name == "api_judge_intent":
+        from judges import ApiIntentJudge
+        return ApiIntentJudge()
     raise SystemExit(f"unknown baseline {name}")
 
 
@@ -49,7 +56,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", required=True)
     ap.add_argument("--baseline", nargs="+", required=True,
-                    choices=["regex", "promptguard", "local_judge", "api_judge"])
+                    choices=["regex", "promptguard", "local_judge", "api_judge",
+                             "local_judge_intent", "api_judge_intent"])
     ap.add_argument("--out-dir", default="results")
     ap.add_argument("--limit", type=int, default=None, help="first N rows (timing test)")
     ap.add_argument("--stratified-n", type=int, default=None,

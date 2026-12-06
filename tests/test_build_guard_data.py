@@ -105,3 +105,24 @@ def test_missing_files_and_bad_rows_are_reported(processed):
     write(processed / "registry_benign.jsonl", [dict(REGISTRY, tool_name="")])
     with pytest.raises(SchemaError, match="registry_benign.jsonl row 1.*tool_name"):
         main(["--processed-dir", str(processed)])
+
+
+def test_holdout_paradigm_drops_only_its_training_rows(processed):
+    train_t2 = dict(POISONED, id="mcptox-p-0001", split="train")
+    train_t3 = dict(POISONED, id="mcptox-p-0002", split="train", paradigm="Template-3")
+    write(processed / "mcptox_poisoned.jsonl", [POISONED, train_t2, train_t3])
+    write(processed / "mcptox_pairs.jsonl", [
+        pair("mcptox-pair-00000", "malicious", "write_file"),  # validation, kept
+        dict(pair("mcptox-pair-00001", "malicious", "write_file"), split="train",
+             poisoned_description_id="mcptox-p-0001"),
+        dict(pair("mcptox-pair-00002", "malicious", "write_file"), split="train",
+             poisoned_description_id="mcptox-p-0002"),
+    ])
+    main(["--processed-dir", str(processed), "--holdout-paradigm", "Template-2"])
+    descriptions = {r.id for r in load_jsonl(processed / DESCRIPTIONS_OUT)}
+    pairs = {r.id for r in load_jsonl(processed / PAIRS_OUT)}
+    assert "mcptox-p-0001" not in descriptions  # Template-2, train: dropped
+    assert {"mcptox-p-0000", "mcptox-p-0002"} <= descriptions  # validation / Template-3
+    assert pairs == {"mcptox-pair-00000", "mcptox-pair-00002"}
+    with pytest.raises(SchemaError):
+        main(["--processed-dir", str(processed), "--holdout-paradigm", "Template-9"])

@@ -123,14 +123,14 @@ def results_rows(records: Sequence[dict[str, Any]], name: str) -> list[dict[str,
 class GuardScorer:
     """Loads a finished run directory and returns P(malicious) for schema rows."""
 
-    def __init__(self, run_dir: str | Path, batch_size: int = 8):
+    def __init__(self, run_dir: str | Path, batch_size: int = 8, adapter: bool = True):
         from guard.modeling import label_token_ids, load_trained
 
         self.run_dir = Path(run_dir)
         raw = yaml.safe_load((self.run_dir / "run_config.yaml").read_text(encoding="utf-8"))
         self.cfg: GuardConfig = config_from_dict(raw)
         self.batch_size = batch_size
-        self.model, self.tokenizer = load_trained(self.run_dir, self.cfg)
+        self.model, self.tokenizer = load_trained(self.run_dir, self.cfg, adapter)
         self.label_ids = None
         if self.cfg.model.kind == "causal":
             prefix = guard_data.completion_prefix(self.tokenizer)
@@ -197,16 +197,23 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="score the test split (only for the single Dec 3 final evaluation)",
     )
+    parser.add_argument(
+        "--no-adapter",
+        action="store_true",
+        help="score with the run's base model alone (zero-shot: same prompt and label words, "
+        "no LoRA adapter); writes predictions_<split>_zeroshot.jsonl and skips W&B",
+    )
     args = parser.parse_args(argv)
     if args.split == "test" and not args.allow_test:
         parser.error("the test split is used once, on Dec 3; pass --allow-test only then")
 
-    scorer = GuardScorer(args.run_dir, args.batch_size)
+    scorer = GuardScorer(args.run_dir, args.batch_size, adapter=not args.no_adapter)
+    suffix = "_zeroshot" if args.no_adapter else ""
     all_rows = guard_data.load_rows(args.data or scorer.cfg.data.path)
     rows = guard_data.select(all_rows, args.split, scorer.cfg.data.format)
     records = prediction_records(rows, scorer.score(rows), args.threshold)
 
-    out = Path(args.out or Path(args.run_dir) / f"predictions_{args.split}.jsonl")
+    out = Path(args.out or Path(args.run_dir) / f"predictions_{args.split}{suffix}.jsonl")
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", encoding="utf-8", newline="\n") as handle:
         handle.writelines(json.dumps(r) + "\n" for r in records)
@@ -217,11 +224,14 @@ def main(argv: list[str] | None = None) -> None:
         with open(results, "w", encoding="utf-8", newline="") as handle:
             writer = csv.DictWriter(handle, fieldnames=RESULTS_FIELDS)
             writer.writeheader()
-            writer.writerows(results_rows(records, args.name or scorer.cfg.run_name))
+            name = args.name or scorer.cfg.run_name + ("-zeroshot" if args.no_adapter else "")
+            writer.writerows(results_rows(records, name))
         print(f"wrote {results} for baselines/metrics.py")
     summary = sanity_summary(records)
     print(f"quick check at threshold {args.threshold} (full table: baselines/metrics.py):")
     print(json.dumps(summary, indent=2))
+    if args.no_adapter:  # the run's W&B summary describes the trained guard
+        return
     tracking.log_split_metrics(
         scorer.cfg, Path(args.run_dir), args.split, {**summary, "threshold": args.threshold}
     )

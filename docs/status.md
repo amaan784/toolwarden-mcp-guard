@@ -1,6 +1,6 @@
 # Member B status (guard training)
 
-Updated Dec 5 (final test evaluation done). Runs on Modal (`scripts/modal_app.py`, L4 or
+Updated Dec 6 (extra analyses added; final test evaluation done Dec 5). Runs on Modal (`scripts/modal_app.py`, L4 or
 A10G fallback) because Colab cannot allocate L4/A100 right now; the Colab notebook covers
 the same runs. Every run logs to the private W&B project
 [`toolwarden`](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden)
@@ -41,8 +41,9 @@ In short (test, scored once):
 - **Hand-written stealthy attacks** (30 attacks + 5 benign twins): content-only guards
   catch few from the description alone (Qwen3-0.6B 8 of 30, Qwen3-1.7B 7, ModernBERT 2;
   the length-only baseline 15). The intent-aware Qwen3-1.7B guard, reading the request and
-  the call, catches 29 of 30 but flags all 5 twins (Qwen3-0.6B: 28 and 4). The baselines
-  have not scored these rows yet.
+  the call, catches 29 of 30 but flags all 5 twins (Qwen3-0.6B: 28 and 4). Regex catches
+  none of the 30 and the local judge 2 (added Dec 6); the API judge and PromptGuard 2 have
+  not scored them.
 - **Intent-aware, all 1,091 test pairs:** Qwen3-1.7B F1 0.964 ± 0.009 at 3.8% FPR (seed 42:
   0.968). Qwen3-0.6B scores 0.972 on test (single seed); the reported guard stays Qwen3-1.7B,
   chosen on validation.
@@ -58,13 +59,37 @@ On validation:
   ModernBERT 0.868 (seed 42). Model size matters here, not for content-only.
 - **Threshold rule (decided Dec 4, validation only):** highest F1 with validation FPR ≤ 5%,
   mid-gap between scores. On all 15 runs it is at least as good as the highest-recall rule
-  (higher F1 on 5, equal on 10), which dragged two Qwen3-1.7B thresholds to 0.0002. Tuned,
+  (higher F1 on 7, equal on 8), which dragged two Qwen3-1.7B thresholds to 0.0002. Tuned,
   3-seed means: content-only Qwen3-0.6B 0.989 (FPR 0.9%), Qwen3-1.7B 0.989 (0.4%),
   ModernBERT 0.982 (1.0%); intent-aware Qwen3-1.7B 0.927 (2.4%).
 - **Reported guards (decided Dec 4):** content-only **Qwen3-0.6B** (tied with Qwen3-1.7B on
   validation, 3× smaller, and the checkpoint in the proxy and latency runs); intent-aware
   **Qwen3-1.7B** (clearly best: 0.927 vs 0.907 ModernBERT, 0.890 Qwen3-0.6B). All three
   backbones stay in every table.
+
+## Extra analyses (Dec 6)
+
+Five checks after the final evaluation, in [extra-analyses.md](extra-analyses.md). No
+reported guard, threshold or test number changed; new guard runs are scored on validation
+or unseen training rows, and the new baseline scored test once with its prompt fixed on
+validation.
+
+- **Baselines on the 35 hand-written rows:** regex 0 of 30, local judge 2 of 30 (F1 0.125),
+  length only 15, content-only guard 8 (seed 42; 5 and 9 on the other seeds). Guard vs local
+  judge, McNemar p = 0.18 (seed 42). The local judge run reproduces the committed verdicts
+  exactly on all 266 validation rows.
+- **Intent-aware LLM judge** (`local_judge_intent`, the local judge reading the request,
+  description and call): below chance on validation with three prompts (AUROC 0.35 to
+  0.42); on test F1 0.645 at 78.1% FPR, against 0.968 at 4.7% for the intent-aware guard.
+- **Intent-aware guard latency** (Modal T4, batch 1): p50 0.287 s, p95 0.424 s for
+  Qwen3-1.7B, about 2.9 times the content-only guard on the same GPU (0.144 s p95).
+- **Zero-shot vs fine-tuned** (validation, same 4-bit base model and prompt, no adapter):
+  content-only F1 0.26 and 0.51 at the best threshold under 5% FPR, intent-aware about 0
+  (AUROC 0.34 and 0.47), against 0.99 and 0.93 fine-tuned.
+- **Held-out MCPTox template** (Qwen3-0.6B content-only, 3 seeds, validation): trained without
+  Template-2 or Template-3, the guard still catches 0.958 and 0.886 of it; without
+  Template-1 (explicit) only 0.139, while still catching every other attack. New attack
+  styles need training examples.
 
 ## Benchmark results (Nov 3 task, run Nov 16)
 
@@ -95,4 +120,6 @@ easily at 1024 tokens.
 ## Cost
 
 Modal (A10G, as no L4 was free): all 19 training runs and the analysis came to about
-$4 (`python -m modal billing report --for today`).
+$4 (`python -m modal billing report --for today`). The extra analyses (local judge runs
+on an L4, latency on a T4, zero-shot scoring and the nine held-out training runs) came to
+about $4 more.
