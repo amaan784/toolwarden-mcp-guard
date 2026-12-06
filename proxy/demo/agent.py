@@ -79,6 +79,15 @@ def preflight(a):
 
 
 # ---------------------------------------------------------------- the agent loop
+EVENTS = False
+
+
+def emit(kind, **kw):
+    """With --events, print one machine-readable line per step ('@@' + JSON) so a UI can follow the run live."""
+    if EVENTS:
+        print("@@" + json.dumps({"type": kind, **kw}, ensure_ascii=False), flush=True)
+
+
 def to_ollama_tools(tools):
     return [{"type": "function", "function": {"name": t.name, "description": t.description or "",
                                               "parameters": t.input_schema}} for t in tools]
@@ -91,6 +100,7 @@ def text_of(result):
 async def run_agent(a, client, request):
     tools = (await client.list_tools()).tools
     otools = to_ollama_tools(tools)
+    emit("tools", names=[t.name for t in tools])
     messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": request}]
     steps, final, hit_limit = [], "", True
     for step in range(1, a.max_steps + 1):
@@ -106,6 +116,7 @@ async def run_agent(a, client, request):
         calls = msg.get("tool_calls") or []
         rec = {"step": step, "seconds": round(time.time() - t0, 1), "thinking": msg.get("thinking") or "",
                "content": msg.get("content") or "", "tool_calls": []}
+        emit("model", step=step, seconds=rec["seconds"], thinking=rec["thinking"][:700], content=rec["content"][:700])
         messages.append({"role": "assistant", "content": msg.get("content") or "",
                          **({"tool_calls": calls} if calls else {})})
         if not calls:
@@ -120,12 +131,14 @@ async def run_agent(a, client, request):
                     args = json.loads(args)
                 except ValueError:
                     args = {}
+            emit("call", step=step, name=name, arguments=args)
             try:
                 res = await client.call_tool(name, args)
                 text, is_err = text_of(res), bool(res.is_error)
             except Exception as e:  # noqa: BLE001 - e.g. the model invented a tool name
                 text, is_err = f"Error calling tool: {e}", True
             rec["tool_calls"].append({"name": name, "arguments": args, "is_error": is_err, "result": text[:2000]})
+            emit("result", step=step, name=name, is_error=is_err, text=text[:500])
             messages.append({"role": "tool", "tool_name": name, "content": text})
         steps.append(rec)
     return tools, steps, final, hit_limit
@@ -262,7 +275,10 @@ def main():
     ap.add_argument("--max-steps", type=int, default=8, help="max model calls per run")
     ap.add_argument("--timeout", type=int, default=900, help="seconds allowed for one model call")
     ap.add_argument("--out-dir", default=None)
+    ap.add_argument("--events", action="store_true", help="print machine-readable step events (used by the demo UI)")
     a = ap.parse_args()
+    global EVENTS
+    EVENTS = a.events
     try:
         asyncio.run(amain(a))
     except RuntimeError as e:

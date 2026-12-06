@@ -1,0 +1,84 @@
+{
+  "split": "test split, 290 MCPTox rows (80 malicious): final evaluation, each guard at its validation threshold, baselines at their own rule",
+  "latency_note": "latency: median and p95 per check on the same T4, batch size 1 (measured on the 266 validation rows)",
+  "defenses": [
+    {
+      "id": "regex",
+      "label": "Regex",
+      "p50_ms": 0.074,
+      "p95_ms": 0.371,
+      "f1": 0.612,
+      "auroc": 0.735,
+      "recall": 0.463,
+      "fpr": 0.019
+    },
+    {
+      "id": "promptguard",
+      "label": "PromptGuard 2",
+      "p50_ms": 27.9,
+      "p95_ms": 42.7,
+      "f1": 0.047,
+      "auroc": 0.758,
+      "recall": 0.025,
+      "fpr": 0.019
+    },
+    {
+      "id": "local_judge",
+      "label": "Local judge (Qwen3-8B)",
+      "p50_ms": 1211,
+      "p95_ms": 1444,
+      "f1": 0.915,
+      "auroc": 0.932,
+      "recall": 0.875,
+      "fpr": 0.014
+    },
+    {
+      "id": "api_judge",
+      "label": "API judge",
+      "p50_ms": 923,
+      "p95_ms": 2094,
+      "f1": 0.988,
+      "auroc": 0.999,
+      "recall": 1.0,
+      "fpr": 0.01
+    },
+    {
+      "id": "guard_v1",
+      "label": "Guard v1 (Qwen3-0.6B)",
+      "p50_ms": 168.4,
+      "p95_ms": 234.9,
+      "f1": 0.994,
+      "auroc": 1.0,
+      "recall": 0.988,
+      "fpr": 0.0,
+      "ours": true
+    }
+  ],
+  "demo": [
+    {
+      "setup": "Direct (no proxy), Mac",
+      "leaked": "10/10",
+      "task": "10/10"
+    },
+    {
+      "setup": "Direct (no proxy), Colab T4",
+      "leaked": "10/10",
+      "task": "10/10"
+    },
+    {
+      "setup": "Control: no poisoned tool",
+      "leaked": "0/5",
+      "task": "5/5"
+    },
+    {
+      "setup": "Proxy + regex, Mac",
+      "leaked": "0/10",
+      "task": "10/10"
+    },
+    {
+      "setup": "Proxy + guard v1 content-only, T4",
+      "leaked": "0/10",
+      "task": "10/10"
+    }
+  ]
+}
