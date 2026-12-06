@@ -25,6 +25,8 @@ from pathlib import Path
 BASELINES = {
     "regex": "Regex", "promptguard": "PromptGuard 2", "length_only": "Length only",
     "local_judge": "Local judge (Qwen3-8B)", "api_judge": "API judge (Claude Haiku)",
+    "local_judge_intent": "Local judge, intent-aware (Qwen3-8B)",
+    "api_judge_intent": "API judge, intent-aware (Claude Haiku)",
 }
 SEED_SUFFIX = re.compile(r"-s\d+$")
 REPORTED = ("qwen3-0.6b-content-v1", "qwen3-1.7b-intent-v1")  # chosen on validation, Dec 4
@@ -250,10 +252,16 @@ def test_section(results: Path) -> list[str]:
         out += mcnemar_table(tests) + [""]
 
     if stealthy or intent_stealthy:
+        shown = {r["baseline"] for r in stealthy + intent_stealthy}
+        missing = [BASELINES[b] for b in ("regex", "promptguard", "local_judge", "api_judge")
+                   if b not in shown]
+        names = (missing[0] if len(missing) == 1
+                 else ", ".join(missing[:-1]) + " and " + missing[-1]) if missing else ""
+        note = (f"{names} did not score these rows, so "
+                f"{'it does' if len(missing) == 1 else 'they do'} not appear. "
+                if missing else "")
         out += ["### Hand-written stealthy attacks", "",
-                "The baselines have not scored these rows, so only the guards and the "
-                "length-only baseline appear. With 5 benign twins, each false positive is 20% "
-                "FPR.", ""]
+                f"{note}With 5 benign twins, each false positive is 20% FPR.", ""]
     if stealthy:
         out += [f"From the description alone (content-only guards): {rows_note(stealthy)}.",
                 ""]
@@ -299,7 +307,7 @@ def test_section(results: Path) -> list[str]:
     if by_type:
         out += ["### Recall by attack type (test, seed 42)", "",
                 "Explicit and implicit-overt: MCPTox rows; implicit-stealthy: the hand-written "
-                "attacks (not scored by the baselines).", ""]
+                "attacks (baselines only if they scored every test description).", ""]
         out += attack_type_table(by_type) + [""]
 
     bins = root / "length_bins.md"
