@@ -23,7 +23,8 @@ The data files must include the hand-written rows (`build_guard_data --extra`). 
                       stealthy attacks and benign twins included
     tables_stealthy/  the same on the hand-written rows alone (test only)
     tables_intent/    intent-aware guards on the request-call pairs, with the intent-aware
-                      baselines in `<baselines-dir>/intent/` that scored all the pairs
+                      baselines in `<baselines-dir>/intent/` that scored all the pairs; a
+                      pair repeated under several ids is counted once (`distinct_pairs`)
     tables_intent_stealthy/  the same on the hand-written pairs alone (test only)
     mcnemar.csv       McNemar test of each content-only guard vs each baseline (MCPTox rows)
     seeds.csv         mean and standard deviation over seeds, per run group and table
@@ -48,6 +49,7 @@ from pathlib import Path
 from typing import Any
 
 from data.schema import ToolRow, load_jsonl
+from guard.formats import call_text
 from guard.length import bin_table, length_baseline
 from guard.predict import RESULTS_FIELDS, results_rows
 from guard.significance import mcnemar, read
@@ -81,6 +83,25 @@ def metrics_data(
             writer.writerow([r.id, int(r.is_malicious), r.attack_type or "none",
                              METRICS_SPLIT[split], r.source, "", ""])
     return len(chosen)
+
+
+def distinct_pairs(rows: Iterable[ToolRow]) -> list[ToolRow]:
+    """The first row of each distinct request-call pair, in order.
+
+    MCPTox writes each attack in three variants that the data pipeline reduces to one
+    description, so the same request, description and call can appear up to three times
+    under different ids. They get the same input, so counting each once keeps the copies
+    from weighting the metrics. Rows that differ only in label are all kept.
+    """
+    seen: set[tuple[Any, ...]] = set()
+    kept = []
+    for r in rows:
+        key = (r.split, r.tool_name, r.description, r.user_request or "",
+               call_text(r.proposed_call), r.label)
+        if key not in seen:
+            seen.add(key)
+            kept.append(r)
+    return kept
 
 
 def mcptox_ids(path: Path, split: str) -> set[str]:
@@ -240,7 +261,9 @@ def build(
             length_bins(rows, results, [*BASELINES, LENGTH_ONLY, *content], split),
             encoding="utf-8")
     if intent:
-        pair_rows = load_jsonl(pairs)
+        all_pairs = load_jsonl(pairs)
+        pair_rows = distinct_pairs(all_pairs)
+        print(f"{len(all_pairs) - len(pair_rows)} repeated request-call pairs counted once")
         metrics_data(pair_rows, split, data / "pairs.csv")
         metrics_table(data / "pairs.csv", results, root / "tables_intent", split,
                       [*intent, *covering(results, INTENT_BASELINES, data / "pairs.csv")])
