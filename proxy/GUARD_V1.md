@@ -19,7 +19,7 @@ The proxy builds the guard with no arguments, so everything comes from the envir
 | `GUARD_V1_CONTENT_RUN` | run directory of the content-only checkpoint (`qwen3-0.6b-content-v1`): scores tool **descriptions** (`tools/list`) |
 | `GUARD_V1_INTENT_RUN` | run directory of the intent-aware checkpoint (`qwen3-1.7b-intent-v1`): scores **calls** (`tools/call`) against the user's request |
 | `GUARD_V1_RUN_DIR` | shorthand for one run directory; `data.format` in its `run_config.yaml` decides the role |
-| `GUARD_V1_CONTENT_THRESHOLD`, `GUARD_V1_INTENT_THRESHOLD` | override `<run>/threshold.json` (provisional until Member B's Dec 3 rule) |
+| `GUARD_V1_CONTENT_THRESHOLD`, `GUARD_V1_INTENT_THRESHOLD` | override `<run>/threshold.json` |
 | `GUARD_V1_USER_REQUEST` | the user's message; required by the intent-aware guard (`demo/agent.py` sets it) |
 | `GUARD_V1_SERVER` | server name given to the guard (default: the real server's name; the demo uses `filesystem`) |
 | `GUARD_V1_REPO` | repo root with `data/` and `guard/` (not needed after `pip install -e .`) |
@@ -40,7 +40,9 @@ For a description: server, tool name, description. For a call: the same plus the
 - **Loading in the background.** Models load in a thread at startup, so the MCP handshake is not delayed; the first
   check waits for the load. The agent demo starts a proxy per run, so every run pays one load.
 - **Cache.** With a context-aware guard the cache key includes the tool name as well as the description hash.
-- **Threshold.** Read from `threshold.json` of each run (0.973 content-only, 0.212 intent-aware at the time of writing).
+- **Threshold.** Read from `threshold.json` of each run: 0.973 for content-only `qwen3-0.6b-content-v1` and 0.547 for
+  intent-aware `qwen3-1.7b-intent-v1`, both picked on validation with the F1 rule. The 0.212 in `test_guard_v1.py` belongs
+  to the fake test runs, not a real checkpoint.
 - **Module name.** The proxy's guard interface is `guard_api.py`, not `guard.py`, so that it does not shadow the
   repo's `guard/` package.
 
