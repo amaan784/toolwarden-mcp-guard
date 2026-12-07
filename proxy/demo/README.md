@@ -35,7 +35,7 @@ the tool. Under the route is the verdict (**Key leaked**, **Blocked the cloud to
 read_file** when the guard stops a call). **Steps and logs** opens the agent's steps, the server's own log (whether the
 key was returned) and the guard's decisions, blocked ones first; it stays folded so the verdict is what you see first.
 Machine status is one line under the Run button and only lists problems when there are any. The **Results** tab has the
-detection-vs-latency chart and the demo table (data in `ui/data/results.json`: fill in guard v1's F1/AUROC/recall there).
+detection-vs-latency chart and the demo table (data in `ui/data/results.json`).
 A guard that is not usable on this machine is greyed out with the reason (guard v1 needs an NVIDIA GPU and
 `GUARD_V1_CONTENT_RUN`; on Colab the last cell of `proxy/colab/demo_guard_v1.ipynb` opens the same page).
 **Warm up the model first.** The first call after a pause makes Ollama load `qwen3:8b` on the GPU (2 to 3 minutes on a T4;
