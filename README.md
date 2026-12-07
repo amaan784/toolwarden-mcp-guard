@@ -67,6 +67,17 @@ spread, labeling agreement (Cohen's κ 0.65 binary), and provenance are in
 | `docs/` | design and how-to docs ([index](docs/README.md)) |
 | `tests/` | CPU-only unit tests |
 
+## Checkpoints and training logs
+
+| What | Where | Access |
+|---|---|---|
+| Trained guard checkpoints (`qwen3-0.6b-content-v1`, `qwen3-1.7b-intent-v1`) | [Team Google Drive folder](https://drive.google.com/drive/folders/1c6yJZ9LyPyVfTsDmnEn3x9cVVstx9pZJ) | Shared with the team; ask for access |
+| Training curves and metrics for every run | [W&B project `toolwarden`](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden) | Private; ask for access |
+
+Checkpoints are not committed to the repo (see the data policy below). Each checkpoint
+folder holds the LoRA adapter and its `threshold.json`. The Qwen guards load in 4-bit,
+so they need an NVIDIA GPU.
+
 ## Quick start
 
 ```bash
@@ -102,7 +113,7 @@ or in Colab ([notebook](notebooks/colab_qlora_smoke.ipynb)). Details:
 - Splits are **server-level**, so no server's descriptions, requests, or calls appear
   in both training and test; the hand-authored stealthy set is held out entirely in
   test. Exact split in [`data/final/data_card.md`](data/final/data_card.md).
-- The test split is used **once**, for the Dec 3 final evaluation. The training
+- The test split is used **once**, for the final evaluation. The training
   config and `guard.predict` both refuse it by default.
 
 ## License

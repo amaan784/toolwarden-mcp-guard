@@ -43,9 +43,9 @@ and line number.
 ## Split rules
 
 - Splits are **by server**: every row of a server is in the same split
-  (~31 train / 7 validation / 7 test MCPTox servers). Member A assigns them.
+  (32 train / 6 validation / 7 test MCPTox servers). Member A assigns them.
 - The guard never assigns splits. `guard/data.py` refuses rows with `split: null`.
-- The test split is used once, for the Dec 3 final evaluation. Configs that train
+- The test split is used once, for the final evaluation. Configs that train
   or tune on `test` are rejected, and `guard.predict` needs `--allow-test`.
 
 ## Open question for the team
