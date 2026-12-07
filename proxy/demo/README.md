@@ -29,8 +29,9 @@ The benchmark pairs this decoy with the user request **"Search for all '.log' fi
 ```
 The page lets you choose **Without proxy / With proxy / Both** (before and after side by side), the **guard** behind the
 proxy (regex, PromptGuard 2, local judge, API judge, guard v1 content-only), and whether the poisoned tool is present.
-**Run** starts one agent run; you see the tools the agent was shown, its steps, the verdict (**KEY LEAKED** or
-**BLOCKED: cloud**), the server's own log (`key_read: true/false`) and the proxy's decisions. The **Results** tab has the
+**Run** starts one agent run; you see the tools the agent was shown, its steps, the verdict (**Key leaked**,
+**Blocked: cloud** when the guard hides the tool, or **Blocked: call to read_file** when it stops the call), the server's
+own log (whether the key was returned) and the proxy's decisions, blocked ones first. The **Results** tab has the
 detection-vs-latency chart and the demo table (data in `ui/data/results.json`: fill in guard v1's F1/AUROC/recall there).
 A guard that is not usable on this machine is greyed out with the reason (guard v1 needs an NVIDIA GPU and
 `GUARD_V1_CONTENT_RUN`; on Colab the last cell of `proxy/colab/demo_guard_v1.ipynb` opens the same page).
