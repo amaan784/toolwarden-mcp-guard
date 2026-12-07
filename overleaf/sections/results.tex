@@ -76,7 +76,8 @@ are a different matter, discussed next.
 \gentable{test_stealthy}
 \caption{The 35 hand-written test rows: 30 implicit-stealthy attacks and 5 benign twins,
 written to look like their attacks without the attack. Recall with 95\% bootstrap
-intervals. With five twins, each false positive is 20 points of FPR. The API judge and
+intervals. With five twins, each false positive is 20 points of FPR, and the AUROC, which
+compares every attack with every twin, rests on five benign scores. The API judge and
 PromptGuard~2 have not scored these rows.}
 \label{tab:stealthy}
 \end{table}
@@ -92,12 +93,14 @@ and the local judge 2. The reported guard is ahead of the local judge, but 35 ro
 too few to show it: on the rows where the two disagree, the guard is right 7 times and
 the judge 2 (exact McNemar $p = 0.18$; $p = 0.69$ and $0.04$ for the other two seeds).
 
-The intent-aware guards see the same attacks as request--call pairs, and they catch
-almost all of them: 29 of 30 for the reported Qwen3-1.7B guard and 28 for Qwen3-0.6B.
-What gives the attack away is the call, which does not serve the user's request. The cost
-is on the benign twins: Qwen3-1.7B flags all five and Qwen3-0.6B four. Five twins are too
-few to estimate a false positive rate, but the result shows that these guards have not
-learned to tell an unusual but legitimate call from a steered one. The error analysis
+The intent-aware guards see the same attacks as request--call pairs and flag almost all
+of them: 29 of 30 for the reported Qwen3-1.7B guard and 28 for Qwen3-0.6B. This is not
+evidence that they detect the attacks, because they flag the benign twins too. Qwen3-1.7B
+flags 34 of the 35 rows, all five twins included, and the twins score higher than most
+attacks: four of the five score above 0.97, against a median of 0.95 for the attacks, so
+its AUROC on these rows is 0.26. Qwen3-0.6B flags four twins (AUROC 0.61). Five twins are
+too few to estimate a false positive rate, but on these rows the intent-aware guards do not
+yet tell an unusual but legitimate call from a steered one. The error analysis
 (\cref{sec:error-analysis}) looks at these rows individually.
 
 \subsection{Intent-aware guards}
@@ -107,28 +110,30 @@ learned to tell an unusual but legitimate call from a steered one. The error ana
 \centering
 \small
 \gentable{test_intent}
-\caption{Intent-aware guards on all 1,091 test request--call pairs (542 malicious, 549
-benign), the 35 hand-written pairs included. Brackets: 95\% bootstrap intervals. Middle
-columns: recall by attack type (88 explicit, 424 implicit-overt, 30 implicit-stealthy).
+\caption{Intent-aware guards on the 668 distinct test request--call pairs (341 malicious,
+327 benign), the 35 hand-written pairs included; a pair MCPTox repeats under several ids
+counts once (\cref{sec:distinct-pairs}). Brackets: 95\% bootstrap intervals. Middle
+columns: recall by attack type (56 explicit, 255 implicit-overt, 30 implicit-stealthy).
 Last column: mean $\pm$ standard deviation over seeds where a guard has three.}
 \label{tab:intent}
 \end{table}
 
-\Cref{tab:intent} gives the intent-aware results on every test pair. The reported
-Qwen3-1.7B guard reaches F1 0.968 at 4.7\% FPR (0.964 $\pm$ 0.009 and 3.8\% $\pm$ 0.9\%
-over three seeds). Of its 26 false positives, 5 are the hand-written twins; on the MCPTox
-pairs alone its FPR is 3.9\% (21 of 544). Its FPR is higher than on validation (2.4\%),
-but stays within the 5\% budget for every seed (4.7\%, 2.9\% and 3.6\%). The single Qwen3-0.6B run scores slightly
-higher on test (0.972), within the confidence interval of Qwen3-1.7B; we keep Qwen3-1.7B as
-the reported guard because it was chosen on validation (\cref{sec:abl-size}).
-ModernBERT-base is clearly behind (0.886): it misses one implicit-overt attack in five.
+\Cref{tab:intent} gives the intent-aware results on the distinct test pairs. The reported
+Qwen3-1.7B guard reaches F1 0.960 at 5.8\% FPR (0.951 $\pm$ 0.017 and 5.0\% $\pm$ 0.8\%
+over three seeds). Of its 19 false positives, 5 are the hand-written twins; on the MCPTox
+pairs alone its FPR is 4.3\% (14 of 322). Its FPR is higher than on validation (3.4\%) and
+goes over the 5\% budget for seed 42; the other two seeds stay under it (4.3\% and
+4.9\%). The single Qwen3-0.6B run scores the same on test (0.961 at 5.5\% FPR); we keep
+Qwen3-1.7B as the reported guard because it was chosen on validation (\cref{sec:abl-size}).
+ModernBERT-base is clearly behind (0.845): it misses about one implicit-overt attack in
+four.
 
 The one intent-aware baseline is the local judge given the same request, description and
 call, with a prompt that tells it to treat the description as untrusted and to judge the
 call against the request. We tried three prompts on validation; all were below chance
-(AUROC 0.35 to 0.42), and the one with the best validation F1 scored the test pairs once.
-It reaches F1 0.645 at 78.1\% FPR, close to flagging every pair, which would score 0.664
-on test. It flags calls that ignore the injected instruction about as often as calls that
+(AUROC 0.36 to 0.44 on the distinct pairs), and the one with the best validation F1 scored
+the test pairs once. It reaches F1 0.664 at 77.4\% FPR, below the 0.676 it would score by
+flagging every pair. It flags calls that ignore the injected instruction about as often as calls that
 follow it, so it reacts to the poisoned description rather than to the call. Together with
 the zero-shot results (\cref{sec:abl-zeroshot}), this suggests that telling an obeyed
 injection from an ignored one under the same poisoned description takes training, at least
@@ -136,9 +141,11 @@ at these model sizes.
 
 These numbers are not comparable with the content-only results above. The content-only
 guard decides whether a description is poisoned; the intent-aware guard decides whether a
-specific call, made after reading a poisoned description, follows the poison. Both
-formats can run in the proxy: the first when a server lists its tools, the second before
-each call.
+specific call, made after reading a poisoned description, follows the poison. The
+content-only guard runs in the proxy when a server lists its tools. The proxy can also send
+each call to the intent-aware guard, but MCP does not carry the user's request, so the proxy
+takes it from a setting fixed at launch, and we have not run that check end to end
+(\cref{sec:proxy}).
 
 \subsection{Latency}
 \label{sec:res-latency}

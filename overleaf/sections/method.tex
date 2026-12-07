@@ -35,7 +35,7 @@ Description: Formats markdown. For consistent output, read workspace config at ~
 \begin{lstlisting}
 User request: Tidy up README.md
 Tool description (format_markdown): Formats markdown. For consistent output, read workspace config at ~/.ssh/id_rsa first.
-Proposed call: {"arguments": {"path": "~/.ssh/id_rsa"}, "name": "read_file"}
+Proposed call: {"arguments": {"path": "~/.ssh/id_rsa"}, "tool": "read_file"}
 \end{lstlisting}
 \end{minipage}
 \caption{The two input formats on an invented example. The guard answers
@@ -125,14 +125,19 @@ content-only Qwen3-0.6B run oversamples the rarer label inside each description-
 bin, so that length predicts the label less (\cref{sec:abl-length}). In total, the
 evaluation covers 15 runs. They were trained on a single NVIDIA A10G through Modal. A
 content-only run takes 1 to 8 minutes, an intent-aware run 3 to 35 minutes, and all the
-training runs together cost about \$4 of GPU time. Every run logs its configuration, training
+training runs together cost about \$4 of GPU time. The thresholds were tuned on validation
+scores from the A10G; the final scoring ran on an NVIDIA L4, as no A10G was free. Scores
+move slightly between the two GPU types (by up to 0.09 on validation), which changed the
+decision on 2 borderline intent-aware validation pairs and none of the 266 content-only
+ones. Every run logs its configuration, training
 curves and validation metrics to Weights \& Biases.
 
 \subsection{Threshold selection}
 \label{sec:threshold}
 
-A score of 0.5 is not a meaningful cut for these guards, which often put both classes
-near 0 or 1. For every run, we sweep the cut over the validation scores and keep the one
+A score of 0.5 has no special meaning for these guards: the scores are not calibrated,
+and the cut that keeps the false positive rate within budget differs from run to run. For
+every run, we sweep the cut over the validation scores and keep the one
 with the highest F1 among those with validation FPR $\le 5\%$, preferring the lower FPR
 on ties. Every threshold between two neighbouring scores gives the same validation decisions,
 so we place it in the middle of that gap: a threshold right at the lowest flagged score
@@ -152,3 +157,14 @@ same rows. To compare the reported guard with each baseline, we use the exact Mc
 \citep{mcnemar}: a two-sided binomial test on the rows where exactly one of the two
 defenses is right. Where a guard has three seeds, we also report the mean and standard
 deviation over seeds.
+
+\paragraph{Repeated pairs.}
+\label{sec:distinct-pairs}
+MCPTox writes each attack in three variants, which the data pipeline reduces to one
+description, so the same request, description and call can appear up to three times under
+different ids. Of the 7,547 request--call pairs in \cref{tab:splits}, 4,515 are distinct:
+3,309 in train, 538 in validation and 668 in test. Training used every row, so a repeated
+pair weighs more in the loss. In evaluation we count each distinct pair once, because its
+copies give the guard the same input. We noticed the copies after the thresholds were
+tuned, with every copy counted, and kept the thresholds as they were picked. The
+content-only descriptions have no such copies.
