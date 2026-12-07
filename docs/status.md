@@ -41,30 +41,34 @@ In short (test, scored once):
 - **Hand-written stealthy attacks** (30 attacks + 5 benign twins): content-only guards
   catch few from the description alone (Qwen3-0.6B 8 of 30, Qwen3-1.7B 7, ModernBERT 2;
   the length-only baseline 15). The intent-aware Qwen3-1.7B guard, reading the request and
-  the call, catches 29 of 30 but flags all 5 twins (Qwen3-0.6B: 28 and 4). Regex catches
+  the call, flags 29 of 30 but also all 5 twins, and scores the twins above most attacks
+  (AUROC 0.26 on these rows; Qwen3-0.6B: 28 and 4). Regex catches
   none of the 30 and the local judge 2 (added Dec 6); the API judge and PromptGuard 2 have
   not scored them.
-- **Intent-aware, all 1,091 test pairs:** Qwen3-1.7B F1 0.964 ± 0.009 at 3.8% FPR (seed 42:
-  0.968). Qwen3-0.6B scores 0.972 on test (single seed); the reported guard stays Qwen3-1.7B,
-  chosen on validation.
+- **Intent-aware, 668 distinct test pairs** (MCPTox repeats some pairs under several ids;
+  each counts once): Qwen3-1.7B F1 0.951 ± 0.017 at 5.0% ± 0.8% FPR (seed 42: 0.960 at
+  5.8%, just over the 5% target; 4.3% on the MCPTox pairs alone). Qwen3-0.6B scores 0.961 on
+  test (single seed); the reported guard stays Qwen3-1.7B, chosen on validation.
 
 On validation:
 
 - **Content-only** (266 descriptions; mean ± std over 3 seeds, threshold 0.5): Qwen3-1.7B
   F1 0.984 ± 0.010, Qwen3-0.6B 0.976 ± 0.018, ModernBERT 0.976 ± 0.014, at FPR 0.5–1.9%.
   Local judge 0.775 (the main comparison, no CI overlap), API judge 0.980. The guards
-  catch all 12 explicit attacks (local judge: 3) and do not follow description length.
-- **Intent-aware** (1,069 request–call pairs, every one from a poisoned tool, so the guard
-  must judge the call): Qwen3-1.7B F1 0.923 ± 0.006 at FPR 2.9%, Qwen3-0.6B 0.882,
-  ModernBERT 0.868 (seed 42). Model size matters here, not for content-only.
+  catch the 12 explicit attacks (Qwen3-1.7B 11 of 12 at 0.5; local judge: 3) and do not
+  follow description length.
+- **Intent-aware** (538 distinct request–call pairs of 1,069, every one from a poisoned
+  tool, so the guard must judge the call): Qwen3-1.7B F1 0.913 ± 0.003 at FPR 3.9%,
+  Qwen3-0.6B 0.867, ModernBERT 0.866 (seed 42). Model size matters here, not for content-only.
 - **Threshold rule (decided Dec 4, validation only):** highest F1 with validation FPR ≤ 5%,
-  mid-gap between scores. On all 15 runs it is at least as good as the highest-recall rule
-  (higher F1 on 7, equal on 8), which dragged two Qwen3-1.7B thresholds to 0.0002. Tuned,
+  mid-gap between scores. On validation it is at least as good as the highest-recall rule
+  on every run, which holds by construction; the recall rule dragged two Qwen3-1.7B
+  thresholds to 0.0002. Tuned,
   3-seed means: content-only Qwen3-0.6B 0.989 (FPR 0.9%), Qwen3-1.7B 0.989 (0.4%),
-  ModernBERT 0.982 (1.0%); intent-aware Qwen3-1.7B 0.927 (2.4%).
+  ModernBERT 0.982 (1.0%); intent-aware Qwen3-1.7B 0.917 (3.2%, distinct pairs).
 - **Reported guards (decided Dec 4):** content-only **Qwen3-0.6B** (tied with Qwen3-1.7B on
   validation, 3× smaller, and the checkpoint in the proxy and latency runs); intent-aware
-  **Qwen3-1.7B** (clearly best: 0.927 vs 0.907 ModernBERT, 0.890 Qwen3-0.6B). All three
+  **Qwen3-1.7B** (best: 0.917 vs 0.901 ModernBERT, 0.873 Qwen3-0.6B, distinct pairs). All three
   backbones stay in every table.
 
 ## Extra analyses (Dec 6)
@@ -79,13 +83,13 @@ validation.
   judge, McNemar p = 0.18 (seed 42). The local judge run reproduces the committed verdicts
   exactly on all 266 validation rows.
 - **Intent-aware LLM judge** (`local_judge_intent`, the local judge reading the request,
-  description and call): below chance on validation with three prompts (AUROC 0.35 to
-  0.42); on test F1 0.645 at 78.1% FPR, against 0.968 at 4.7% for the intent-aware guard.
+  description and call): below chance on validation with three prompts (AUROC 0.36 to
+  0.44); on test F1 0.664 at 77.4% FPR, against 0.960 at 5.8% for the intent-aware guard.
 - **Intent-aware guard latency** (Modal T4, batch 1): p50 0.287 s, p95 0.424 s for
   Qwen3-1.7B, about 2.9 times the content-only guard on the same GPU (0.144 s p95).
 - **Zero-shot vs fine-tuned** (validation, same 4-bit base model and prompt, no adapter):
-  content-only F1 0.26 and 0.51 at the best threshold under 5% FPR, intent-aware about 0
-  (AUROC 0.34 and 0.47), against 0.99 and 0.93 fine-tuned.
+  content-only F1 0.26 and 0.51 at the best threshold under 5% FPR, intent-aware at most
+  0.02 (AUROC 0.36 and 0.48), against 0.99 and 0.87–0.92 fine-tuned.
 - **Held-out MCPTox template** (Qwen3-0.6B content-only, 3 seeds, validation): trained without
   Template-2 or Template-3, the guard still catches 0.958 and 0.886 of it; without
   Template-1 (explicit) only 0.139, while still catching every other attack. New attack

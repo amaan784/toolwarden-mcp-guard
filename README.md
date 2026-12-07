@@ -31,13 +31,15 @@ latency on a T4.
 Content-only task on the 290 MCPTox test descriptions (80 poisoned, 210 benign), from
 servers never seen in training or threshold tuning. Guards use the threshold picked on
 validation and are mean ± std over 3 seeds; the test split was scored once. The Qwen3-0.6B
-guard makes fewer errors than the local judge (McNemar p = 0.0005) and is level with the
-API judge (p = 1.0) at about a ninth of its p95 latency, with no network call.
+guard makes fewer errors than the local judge (McNemar p = 0.0005) and shows no
+significant difference from the API judge (2 against 1 disagreements, p = 1.0) at about a
+ninth of its p95 latency, with no network call.
 
 The 30 hand-written stealthy attacks are harder: from the description alone the
 content-only guard catches 8 (regex 0, the local judge 2). The intent-aware Qwen3-1.7B guard, which also reads the
-user's request and the proposed call, catches 29, but it also flags all 5 benign twins. On
-all 1,091 test request–call pairs it reaches F1 0.964 ± 0.009 at 3.8% FPR. Full tables
+user's request and the proposed call, flags 29, but it also flags all 5 benign twins, so
+it does not yet tell them apart. On the 668 distinct test request–call pairs it reaches F1
+0.951 ± 0.017 at 5.0% ± 0.8% FPR (the reported seed: 0.960 at 5.8%). Full tables
 with confidence intervals, seeds, attack types, length bins and the validation results:
 [docs/results.md](docs/results.md). Checks added after the final evaluation (an intent-aware LLM judge, the
 intent-aware guard's latency, zero-shot vs fine-tuned, a held-out attack template):

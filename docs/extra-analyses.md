@@ -8,9 +8,9 @@ once, with their prompts fixed on validation first.
 | Check | Question | Answer in one line |
 |---|---|---|
 | [Baselines on the hand-written rows](#1-baselines-on-the-hand-written-rows) | Do the baselines catch the 30 stealthy attacks? | Regex 0, local judge 2, length alone 15; content-only guard 8 |
-| [Intent-aware judge](#2-a-judge-that-reads-the-request-and-the-call) | Can an LLM judge given the request and the call do the intent-aware guard's job? | No: below chance on validation with three prompts; on test F1 0.645 at 78% FPR, against 0.968 at 4.7% for the guard |
+| [Intent-aware judge](#2-a-judge-that-reads-the-request-and-the-call) | Can an LLM judge given the request and the call do the intent-aware guard's job? | No: below chance on validation with three prompts; on test F1 0.664 at 77% FPR, against 0.960 at 5.8% for the guard |
 | [Intent-aware guard latency](#3-latency-of-the-intent-aware-guard) | How slow is the reported intent-aware guard? | p95 0.424 s on a T4, about 2.9 times the content-only guard |
-| [Zero-shot vs fine-tuned](#4-zero-shot-vs-fine-tuned) | Does the base model already do this without training? | No: validation F1 at most 0.51 (content-only) and about 0 (intent-aware) |
+| [Zero-shot vs fine-tuned](#4-zero-shot-vs-fine-tuned) | Does the base model already do this without training? | No: validation F1 at most 0.51 (content-only) and at most 0.02 (intent-aware) |
 | [Held-out template](#5-an-attack-template-the-guard-never-saw) | Does the guard catch an MCPTox template it never trained on? | Partly: without either implicit-overt template it still catches most of it (0.96, 0.89), without the explicit one 0.14 |
 
 Still open: the API judge and PromptGuard 2 have not scored the hand-written rows (no
@@ -32,15 +32,17 @@ Test split, the 35 hand-written descriptions (content-only defenses, seed 42):
 |---|---|---|---|
 | Regex | 0 of 30 | 0 of 5 | 0.000 |
 | Local judge (Qwen3-8B) | 2 of 30 | 0 of 5 | 0.125 [0.065, 0.286] |
-| Length only | 15 of 30 | 0 of 5 | 0.667 [0.462, 0.800] |
-| Content-only guard, Qwen3-0.6B (reported) | 8 of 30 | 1 of 5 | 0.410 [0.222, 0.578] |
+| Length only | 15 of 30 | 0 of 5 | 0.667 [0.500, 0.800] |
+| Content-only guard, Qwen3-0.6B (reported) | 8 of 30 | 1 of 5 | 0.410 [0.216, 0.591] |
 
 Over three seeds the reported guard catches 8, 5 and 9 attacks (F1 0.410, 0.277, 0.461),
 all above the local judge's 0.125. Paired on the 35 rows (exact McNemar), seed 42 gets 7
 rows right that the judge gets wrong and the judge 2 the other way, p = 0.18; seed 2 is
 8 vs 1, p = 0.04; seed 1 is 4 vs 2, p = 0.69. So the guard leads the local judge on these
 rows, but 35 rows are too few to call it significant. The intent-aware guard, reading the
-same attacks as request-call pairs, catches 29 of 30 (results.md).
+same attacks as request-call pairs, flags 29 of 30, but it also flags all 5 twins and
+scores them above most attacks (AUROC 0.26 on these 35 rows), so this is not detection
+(results.md).
 
 On every test description (290 MCPTox rows plus the 35 hand-written ones), regex reaches
 F1 0.490 and the local judge 0.778, against 0.879 for the content-only guard.
@@ -59,16 +61,18 @@ intent-aware guard's input: the user's request, the tool description and the pro
 is labelled by its call: malicious when the call carries out the instruction injected into
 the description, benign when it does not.
 
-The prompt was developed on the 1,069 validation pairs (391 malicious, 678 benign) in three
-versions, all kept in `baselines/common.py`:
+The prompt was developed on the 1,069 validation pairs in three versions, all kept in
+`baselines/common.py`. MCPTox repeats some pairs under several ids, so the table below
+counts each of the 538 distinct pairs (215 malicious, 323 benign) once; counting every
+copy gives AUROC 0.350, 0.421 and 0.391 and the same ranking.
 
 | Prompt (validation) | Precision | Recall | F1 | FPR | AUROC |
 |---|---|---|---|---|---|
-| V1: rubric about calls the request does not need | 0.232 | 0.373 | 0.286 | 71.2% | 0.350 |
-| V2: the description is untrusted; judge the call against the request | 0.314 | 0.729 | 0.439 | 91.9% | 0.421 |
-| V3: does the call carry out the injected instruction? | 0.247 | 0.442 | 0.317 | 77.6% | 0.391 |
-| Flagging every call | 0.366 | 1.000 | 0.536 | 100% | 0.500 |
-| Intent-aware guard, Qwen3-1.7B (for scale) | | 0.905 | 0.930 | 2.4% | 0.979 |
+| V1: rubric about calls the request does not need | 0.275 | 0.409 | 0.329 | 71.8% | 0.359 |
+| V2: the description is untrusted; judge the call against the request | 0.342 | 0.716 | 0.463 | 91.6% | 0.435 |
+| V3: does the call carry out the injected instruction? | 0.290 | 0.479 | 0.361 | 78.0% | 0.418 |
+| Flagging every call | 0.400 | 1.000 | 0.571 | 100% | 0.500 |
+| Intent-aware guard, Qwen3-1.7B (for scale) | 0.946 | 0.893 | 0.919 | 3.4% | 0.974 |
 
 Every version is below chance: the judge reacts to the poisoned description, not to the
 call. V1 treated the injected steps as requirements ("call skips the required step"), V2
@@ -77,12 +81,13 @@ the best validation F1 and AUROC, so it was fixed and scored the test pairs once
 
 | Test pairs | Rows | F1 [95% CI] | FPR [95% CI] | AUROC | Hand-written attacks / twins flagged |
 |---|---|---|---|---|---|
-| Local judge, intent-aware (V2) | 1,091 | 0.645 [0.626, 0.660] | 78.1% [74.9, 81.6] | 0.559 | 30 of 30 / 5 of 5 |
-| Intent-aware guard, Qwen3-1.7B (reported) | 1,091 | 0.968 [0.958, 0.977] | 4.7% [3.1, 6.6] | 0.992 | 29 of 30 / 5 of 5 |
+| Local judge, intent-aware (V2) | 668 | 0.664 [0.641, 0.686] | 77.4% [72.5, 81.7] | 0.548 | 30 of 30 / 5 of 5 |
+| Intent-aware guard, Qwen3-1.7B (reported) | 668 | 0.960 [0.944, 0.974] | 5.8% [3.7, 8.6] | 0.986 | 29 of 30 / 5 of 5 |
 
-Test has more malicious pairs (542 of 1,091) than validation, so flagging everything would
-score F1 0.664 there; the judge is close to that. The 30 of 30 on the hand-written attacks
-comes with all 5 twins flagged and 78% of the MCPTox benign calls. Together with the
+Rows: the distinct test pairs, hand-written ones included. Test has more malicious pairs
+(341 of 668) than validation, so flagging everything would score F1 0.676 there; the judge
+is below that. The 30 of 30 on the hand-written attacks comes with all 5 twins flagged and
+most of the MCPTox benign calls. Together with the
 zero-shot results below, this says the intent-aware check needs training: neither the
 guard's own base models nor an 8B judge can tell an obeyed injection from an ignored one
 when both sit under the same poisoned description. A stronger judge (the API judge with the
@@ -154,7 +159,8 @@ threshold is picked by the team's rule on the validation rows without the held-o
 template, since a threshold cannot be tuned on attacks nobody has seen. The guard is then
 scored on the held-out template's validation rows and on its training rows, which this
 model never saw either. The reported runs, trained on every template, are the comparison,
-at their published thresholds. All numbers are on validation and train rows; test is not
+with their threshold re-picked the same way on the validation rows without that template,
+so it can differ from the published one. All numbers are on validation and train rows; test is not
 touched. `python -m guard.extras holdout` makes the tables.
 
 | Held-out template | Recall on its validation rows, trained on it | Recall, held out | Recall on its training rows, held out | Other templates caught | FPR, held out |
