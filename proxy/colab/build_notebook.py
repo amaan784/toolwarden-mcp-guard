@@ -63,7 +63,7 @@ import os, subprocess
 from google.colab import userdata
 
 REPO = "amaan784/toolwarden-mcp-guard"
-BRANCH = "baseline-latency-proxy"          # change to "main" once the proxy is merged
+BRANCH = "main"
 ROOT = "/content/toolwarden-mcp-guard"
 TOKEN = userdata.get("GITHUB_TOKEN")
 
@@ -78,7 +78,8 @@ if not os.path.isdir(ROOT):
     git("clone", "--quiet", "-b", BRANCH, url, ROOT)
     git("remote", "set-url", "origin", f"https://github.com/{REPO}.git", cwd=ROOT)   # do not keep the token in .git/config
 else:
-    git("pull", "--quiet", url, BRANCH, cwd=ROOT)
+    git("fetch", "--quiet", url, BRANCH, cwd=ROOT)
+    git("checkout", "--quiet", "-f", "-B", BRANCH, "FETCH_HEAD", cwd=ROOT)
 git("log", "--oneline", "-3", cwd=ROOT)
 assert os.path.isfile(f"{ROOT}/proxy/proxy.py"), "proxy/proxy.py is not on this branch"
 """)
