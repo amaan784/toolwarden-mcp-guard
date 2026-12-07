@@ -40,7 +40,9 @@ For a description: server, tool name, description. For a call: the same plus the
 - **Loading in the background.** Models load in a thread at startup, so the MCP handshake is not delayed; the first
   check waits for the load. The agent demo starts a proxy per run, so every run pays one load.
 - **Cache.** With a context-aware guard the cache key includes the tool name as well as the description hash.
-- **Threshold.** Read from `threshold.json` of each run (0.973 content-only, 0.212 intent-aware at the time of writing).
+- **Threshold.** Read from `threshold.json` of each run: 0.973 for content-only `qwen3-0.6b-content-v1` and 0.547 for
+  intent-aware `qwen3-1.7b-intent-v1`, both picked on validation with the F1 rule. The 0.212 in `test_guard_v1.py` belongs
+  to the fake test runs, not a real checkpoint.
 - **Module name.** The proxy's guard interface is `guard_api.py`, not `guard.py`, so that it does not shadow the
   repo's `guard/` package.
 
