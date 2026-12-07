@@ -19,7 +19,7 @@ The proxy builds the guard with no arguments, so everything comes from the envir
 | `GUARD_V1_CONTENT_RUN` | run directory of the content-only checkpoint (`qwen3-0.6b-content-v1`): scores tool **descriptions** (`tools/list`) |
 | `GUARD_V1_INTENT_RUN` | run directory of the intent-aware checkpoint (`qwen3-1.7b-intent-v1`): scores **calls** (`tools/call`) against the user's request |
 | `GUARD_V1_RUN_DIR` | shorthand for one run directory; `data.format` in its `run_config.yaml` decides the role |
-| `GUARD_V1_CONTENT_THRESHOLD`, `GUARD_V1_INTENT_THRESHOLD` | override `<run>/threshold.json` (provisional until Member B's Dec 3 rule) |
+| `GUARD_V1_CONTENT_THRESHOLD`, `GUARD_V1_INTENT_THRESHOLD` | override `<run>/threshold.json` |
 | `GUARD_V1_USER_REQUEST` | the user's message; required by the intent-aware guard (`demo/agent.py` sets it) |
 | `GUARD_V1_SERVER` | server name given to the guard (default: the real server's name; the demo uses `filesystem`) |
 | `GUARD_V1_REPO` | repo root with `data/` and `guard/` (not needed after `pip install -e .`) |
