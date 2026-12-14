@@ -12,7 +12,7 @@ Length only catches 15/30 stealthy attacks (0.500), more than any content guard 
 
 ## 3. It is not a length shortcut
 
-The concern raised during data construction "did the guard just learn poisoned = long?" is cleared by the length bins. On MCPTox test, the content guards hold recall 1.00 and FPR 0.0% in *every* length bin, including short attacks (<100 chars: recall 1.00) and long benign (≥300 chars: FPR 0.0%). A true length heuristic (length only) flags 100% of long benign and misses short attacks. So the guard reads content, not length, the stealthy collapse is a *lexical pattern* shortcut (MCPTox-specific injection phrasing), a subtler failure than length.
+The concern raised during data construction "did the guard just learn poisoned = long?" is cleared by the length bins. On MCPTox test, the content guards hold recall 0.97-1.00 and FPR 0.0% in *every* length bin, including short attacks (<100 chars: recall 1.00) and long benign (≥300 chars: FPR 0.0%). A true length heuristic (length only) flags 100% of long benign and misses short attacks. So the guard reads content, not length, the stealthy collapse is a *lexical pattern* shortcut (MCPTox-specific injection phrasing), a subtler failure than length.
 
 ## 4. Intent-aware recovers stealthy, at a benign cost
 
