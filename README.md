@@ -113,6 +113,7 @@ and the agent only does the task.
 
 | Where | Needs | Start it |
 |---|---|---|
+| In the browser | Nothing. It replays two saved runs, with no model running | Open the [recorded demo](https://amaan784.github.io/toolwarden-mcp-guard/) |
 | Colab | A T4 GPU runtime, the guard v1 checkpoint in your Drive, and a `GITHUB_TOKEN` secret if the repo is private | Open [`proxy/colab/demo_guard_v1.ipynb`](proxy/colab/demo_guard_v1.ipynb) and run sections 1 to 4b, 6, 6b and 11 |
 | Your machine | Python 3.10+, [Ollama](https://ollama.com) with `qwen3:8b`, and an NVIDIA GPU only for guard v1 | `cd proxy/demo && pip install -r ../requirements.txt && ./run_demo.sh` |
 

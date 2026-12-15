@@ -44,6 +44,11 @@ a run would look stuck). Load it once and keep it for an hour: `curl -s http://l
 Options: `PORT=8800 MODEL=qwen3:8b NO_BROWSER=1 ./run_demo.sh`. Each run starts a fresh proxy, so a model-based guard
 loads again at each run (about 40 s for guard v1 and PromptGuard 2). Test: `python test_ui.py`.
 
+## The recorded demo page
+`python scripts/build_pages.py --out _site` (from the repo root) turns the same page into one static file that replays
+two runs from `results_example/`, with `ui/replay.js` in place of `ui/server.py`. Nothing runs on it, and it says so.
+`.github/workflows/pages.yml` publishes it to GitHub Pages on each push to `main` that changes the demo.
+
 ## Run it
 Use the proxy's environment (Python 3.10+, `pip install -r ../requirements.txt`).
 ```bash

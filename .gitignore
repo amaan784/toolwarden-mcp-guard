@@ -41,3 +41,6 @@ data/kappa/*
 build/
 dist/
 data/dummy/
+
+# Built demo site (scripts/build_pages.py)
+_site/
