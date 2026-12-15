@@ -1,8 +1,8 @@
 # overleaf/: the final report in LaTeX
 
 `main.tex` is the whole report in one file, in the IEEE conference template
-(`IEEEtran`, two columns). It has its own bibliography and draws its figures with TikZ and
-pgfplots, so it needs no other file.
+(`IEEEtran`, two columns). It has its own bibliography and draws its figures with TikZ,
+so it needs no other file.
 
 ## Build it
 
