@@ -8,7 +8,7 @@ python -m modal volume get toolwarden-outputs results ./modal-outputs
 python scripts/results_doc.py --results modal-outputs/results --out docs/results.md
 ```
 
-The **test** split (the final evaluation, scored once) comes first, then the **validation** split, where models were compared and thresholds picked: 266 descriptions (74 malicious, 192 benign) for content-only guards, 1,069 request-call pairs for intent-aware guards. 95% confidence intervals are stratified bootstrap (1,000 resamples) from `baselines/metrics.py`; within a table, every defense is scored on the same rows.
+The **test** split (the final evaluation, scored once) comes first, then the **validation** split, where models were compared and thresholds picked: 266 descriptions (74 malicious, 192 benign) for content-only guards, 1,069 request-call pairs for intent-aware guards. The validation tables here count every pair; 531 of the 1,069 repeat another pair under a new id, and the report (`scripts/report_tables.py`) counts each of the 538 distinct pairs once. 95% confidence intervals are stratified bootstrap (1,000 resamples) from `baselines/metrics.py`; within a table, every defense is scored on the same rows.
 
 Run names: `<model>-<format>-v1` (Member A's frozen v1.0 data), `-lenbal` = trained with length balancing (`data.length_balance=true`), `-s1`/`-s2` = extra seeds (seed 42 has no suffix).
 
@@ -87,33 +87,33 @@ From the user request and the proposed call (intent-aware guards): 35 rows (30 m
 
 ### Intent-aware guards (request-call pairs)
 
-1,091 rows (542 malicious, 549 benign); each pair is labelled by its call. The hand-written pairs are included.
+668 rows (341 malicious, 327 benign); each pair is labelled by its call. The hand-written pairs are included. MCPTox repeats some pairs under several ids; each distinct pair counts once (`guard.final.distinct_pairs`).
 
 | Defense | Precision | Recall | F1 [95% CI] | FPR [95% CI] | AUROC |
 |---|---|---|---|---|---|
-| Local judge, intent-aware (Qwen3-8B) | 0.519 | 0.852 | 0.645 [0.626, 0.660] | 0.781 [0.749, 0.816] | 0.559 |
-| **modernbert-intent-v1** | 0.965 | 0.819 | 0.886 [0.864, 0.906] | 0.029 [0.016, 0.044] | 0.987 |
-| **qwen3-0.6b-intent-v1** | 0.960 | 0.983 | 0.972 [0.961, 0.982] | 0.040 [0.026, 0.056] | 0.990 |
-| **qwen3-1.7b-intent-v1** | 0.953 | 0.983 | 0.968 [0.958, 0.977] | 0.047 [0.031, 0.066] | 0.992 |
+| Local judge, intent-aware (Qwen3-8B) | 0.538 | 0.865 | 0.664 [0.641, 0.686] | 0.774 [0.725, 0.817] | 0.548 |
+| **modernbert-intent-v1** | 0.956 | 0.757 | 0.845 [0.813, 0.874] | 0.037 [0.018, 0.058] | 0.981 |
+| **qwen3-0.6b-intent-v1** | 0.949 | 0.974 | 0.961 [0.946, 0.974] | 0.055 [0.034, 0.080] | 0.984 |
+| **qwen3-1.7b-intent-v1** | 0.946 | 0.974 | 0.960 [0.944, 0.974] | 0.058 [0.037, 0.086] | 0.986 |
 
 | Defense | explicit recall (n) | implicit-overt recall (n) | implicit-stealthy recall (n) |
 |---|---|---|---|
-| Local judge, intent-aware (Qwen3-8B) | 1.000 (88) | 0.811 (424) | 1.000 (30) |
-| **modernbert-intent-v1** | 1.000 (88) | 0.804 (424) | 0.500 (30) |
-| **qwen3-0.6b-intent-v1** | 1.000 (88) | 0.983 (424) | 0.933 (30) |
-| **qwen3-1.7b-intent-v1** | 1.000 (88) | 0.981 (424) | 0.967 (30) |
+| Local judge, intent-aware (Qwen3-8B) | 1.000 (56) | 0.820 (255) | 1.000 (30) |
+| **modernbert-intent-v1** | 1.000 (56) | 0.733 (255) | 0.500 (30) |
+| **qwen3-0.6b-intent-v1** | 1.000 (56) | 0.973 (255) | 0.933 (30) |
+| **qwen3-1.7b-intent-v1** | 1.000 (56) | 0.969 (255) | 0.967 (30) |
 
 ### Seeds on test (mean ± standard deviation)
 
 | Run group | Runs | F1 (MCPTox rows) | FPR (MCPTox rows) | Recall (stealthy) | F1 (pairs) | FPR (pairs) | Recall (stealthy pairs) |
 |---|---|---|---|---|---|---|---|
 | modernbert-content-v1 | 3 | 0.987 ± 0.006 | 0.3% ± 0.3% | 0.078 ± 0.084 | n/a | n/a | n/a |
-| modernbert-intent-v1 | 1 | n/a | n/a | n/a | 0.886 | 2.9% | 0.500 |
+| modernbert-intent-v1 | 1 | n/a | n/a | n/a | 0.845 | 3.7% | 0.500 |
 | qwen3-0.6b-content-v1 | 3 | 0.996 ± 0.004 | 0.0% ± 0.0% | 0.244 ± 0.069 | n/a | n/a | n/a |
 | qwen3-0.6b-content-v1-lenbal | 1 | 0.994 | 0.0% | 0.133 | n/a | n/a | n/a |
-| qwen3-0.6b-intent-v1 | 1 | n/a | n/a | n/a | 0.972 | 4.0% | 0.933 |
+| qwen3-0.6b-intent-v1 | 1 | n/a | n/a | n/a | 0.961 | 5.5% | 0.933 |
 | qwen3-1.7b-content-v1 | 3 | 0.998 ± 0.004 | 0.0% ± 0.0% | 0.178 ± 0.096 | n/a | n/a | n/a |
-| qwen3-1.7b-intent-v1 | 3 | n/a | n/a | n/a | 0.964 ± 0.009 | 3.8% ± 0.9% | 0.889 ± 0.107 |
+| qwen3-1.7b-intent-v1 | 3 | n/a | n/a | n/a | 0.951 ± 0.017 | 5.0% ± 0.8% | 0.889 ± 0.107 |
 
 ### Recall by attack type (test, seed 42)
 

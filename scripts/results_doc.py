@@ -279,7 +279,8 @@ def test_section(results: Path) -> list[str]:
     out += ["### Intent-aware guards (request-call pairs)", ""]
     if intent:
         out += [f"{rows_note(intent)}; each pair is labelled by its call. The hand-written "
-                "pairs are included.", ""]
+                "pairs are included. MCPTox repeats some pairs under several ids; each "
+                "distinct pair counts once (`guard.final.distinct_pairs`).", ""]
         out += overall_table(intent) + [""]
         intent_types = read_csv(root / "tables_intent" / "by_attack_type_test.csv")
         if intent_types:
@@ -333,7 +334,10 @@ def build(results: Path) -> str:
         "The **test** split (the final evaluation, scored once) comes first, then the "
         "**validation** split, where models were compared and thresholds picked: 266 "
         "descriptions (74 malicious, 192 benign) for content-only guards, 1,069 request-call "
-        "pairs for intent-aware guards. 95% confidence intervals are stratified bootstrap "
+        "pairs for intent-aware guards. The validation tables here count every pair; 531 of "
+        "the 1,069 repeat another pair under a new id, and the report "
+        "(`scripts/report_tables.py`) counts each of the 538 distinct pairs once. "
+        "95% confidence intervals are stratified bootstrap "
         "(1,000 resamples) from `baselines/metrics.py`; within a table, every defense is "
         "scored on the same rows.",
         "",

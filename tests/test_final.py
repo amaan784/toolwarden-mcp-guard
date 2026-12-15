@@ -1,10 +1,11 @@
 import csv
 import json
+from dataclasses import replace
 
 import pytest
 
 from data.schema import ToolRow, write_jsonl
-from guard.final import guard_runs, main, metrics_data
+from guard.final import distinct_pairs, guard_runs, main, metrics_data
 from guard.predict import RESULTS_FIELDS
 
 BASELINES = ("regex", "promptguard", "local_judge", "api_judge")
@@ -43,6 +44,7 @@ def scored(tmp_path):
             "hand-authored"), row(3, "benign", "test", "hand-authored")]
     pairs = [row(200 + i, label, "test", pair=True)
              for i, label in enumerate(["benign", "malicious"] * 4)]
+    pairs.append(replace(pairs[1], id="p-copy"))  # the same pair under a second id
     write_jsonl(train + mcptox + hand, tmp_path / "guard_descriptions.jsonl")
     write_jsonl(pairs, tmp_path / "guard_pairs.jsonl")
     with open(tmp_path / "mcptox.csv", "w", encoding="utf-8", newline="") as handle:
@@ -90,6 +92,14 @@ def test_metrics_data_has_no_text_and_maps_split_names(tmp_path):
     assert "description" not in written[0] and "text" not in written[0]
 
 
+def test_distinct_pairs_counts_a_repeated_pair_once():
+    a = row(1, "malicious", "test", pair=True)
+    rows = [a, replace(a, id="p1-copy"), row(2, "benign", "test", pair=True),
+            replace(a, id="p1-val", split="validation"),  # same pair, other split: kept
+            replace(a, id="p1-benign", label="benign", attack_type=None)]  # label differs: kept
+    assert [r.id for r in distinct_pairs(rows)] == ["p1", "p2", "p1-val", "p1-benign"]
+
+
 def test_guard_runs_are_told_apart_by_their_ids(scored):
     tmp_path, root = scored
     ids = {json.loads(line)["id"]
@@ -125,7 +135,7 @@ def test_final_tables(scored):
     assert float(stealthy["regex"]["recall"]) == 1.0 and float(stealthy["regex"]["fpr"]) == 1.0
     assert "local_judge" not in stealthy and "api_judge" not in stealthy
     intent = overall(root / "tables_intent" / "overall_test.csv")
-    assert intent["qwen3-1.7b-intent-v1"]["n_pos"] == "4"
+    assert intent["qwen3-1.7b-intent-v1"]["n_pos"] == "4"  # the copied pair counts once
     assert float(intent["local_judge_intent"]["fpr"]) == 1.0
     assert not (root / "tables_intent_stealthy").exists()  # no hand-written pairs here
     with open(root / "mcnemar.csv", encoding="utf-8", newline="") as handle:
