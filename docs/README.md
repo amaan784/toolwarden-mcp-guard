@@ -6,6 +6,7 @@
 | [input-formats.md](input-formats.md) | content-only and intent-aware guard inputs, scoring | B (Amaan) |
 | [guard-training.md](guard-training.md) | configs, QLoRA setup, training and prediction CLIs, run outputs | B (Amaan) |
 | [colab-setup.md](colab-setup.md) | Colab runtime, setup cells, notebook sections, troubleshooting | B (Amaan) |
+| [ta-feedback.md](ta-feedback.md) | the TA's feedback on the proposal, what we changed, and changes from the final proposal | shared |
 | [team-dependencies.md](team-dependencies.md) | what the guard takes from the data and baselines, checkpoint handoff, latency notes | B (Amaan) |
 | [error-analysis.md](error-analysis.md) | test-split error analysis: stealthy misses, length check, intent-aware twin false positives, representative cases | A (Daniyah) |
 | [extra-analyses.md](extra-analyses.md) | baselines on the hand-written rows, an intent-aware judge, intent-aware guard latency, zero-shot vs fine-tuned, a held-out attack template | B (Amaan) |

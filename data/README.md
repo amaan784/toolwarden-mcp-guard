@@ -68,4 +68,7 @@ without a `split`, so it never invents its own split.
 
 ## Splits & labeling
 
-- **Server-level splits** (`data/splits/server_splits.json`): no server's
+- **Server-level splits** (`data/splits/server_splits.json`): no server's descriptions, requests, or calls appear in more than one split, so test servers are unseen in training and threshold tuning. Assigned with a fixed seed (`assign_splits.py`, SEED 13) at roughly 70/15/15.
+- **Hand-authored stealthy set is test-only**: the 30 attacks and 5 benign twins (`data/eval/stealthy_eval.jsonl`) are held out entirely in the test split as a generalization check.
+- **Labeling agreement**: two annotators double-labeled 150 cases — Cohen's κ 0.65 binary (malicious/benign, the prediction target) and 0.31 four-way. Attack type is used only for stratified reporting, not as a prediction target; disagreements were reconciled against `data/LABELING_GUIDE.md`.
+- **The test split is scored once**, for the final evaluation; `guard.train` and `guard.predict` refuse it by default.
