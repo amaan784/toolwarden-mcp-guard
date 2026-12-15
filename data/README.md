@@ -5,7 +5,8 @@ component. See [docs/data-schema.md](https://github.com/amaan784/toolwarden-mcp-
 
 ## Status: v1.0, frozen (Nov 15)
 
-All attack data is real (MCPTox) or hand-authored — **no attacks were model-generated**. The
+Attacks come from MCPTox or are hand-authored, and **we generated none with a model**.
+MCPTox's own attacks were written with few-shot LLM prompting and manual review. The
 hard positive class is MCPTox's implicit-overt attacks; a small hand-authored stealthy set is
 held out in the test split as a generalization check. Full counts, length spread, labeling
 agreement, and provenance are in [`data/final/data_card.md`](final/data_card.md).

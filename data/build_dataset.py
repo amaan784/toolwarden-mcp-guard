@@ -100,9 +100,10 @@ def main():
     lines = []
     L = lines.append
     L(f"# ToolWarden Dataset — Data Card ({args.version})\n")
-    L("Frozen dataset for the ToolWarden MCP tool-poisoning guard. All attack data is real "
-      "(MCPTox) or hand-authored; **no attacks were synthesized by a model**. Raw MCPTox / "
-      "MCP-Flow data is not redistributed — see the download script.\n")
+    L("Frozen dataset for the ToolWarden MCP tool-poisoning guard. Attacks come from MCPTox "
+      "or are hand-authored; **we synthesized none with a model**. MCPTox's own attacks were "
+      "written with few-shot LLM prompting and manual review (Wang et al., Section 3). Raw "
+      "MCPTox / MCP-Flow data is not redistributed — see the download script.\n")
 
     L("## Content view (content-only guard)\n")
     L("One row per tool description. Label is malicious/benign.\n")

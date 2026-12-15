@@ -3,6 +3,9 @@
 Final project for the LLM-based GenAI Systems course.
 Team: Ian-Frederick Quann Abondo (iqa2000), Amaan Sheikh (aas2438), Daniyah Taimur (drt2145).
 
+**Demo video:** [watch the recorded demo](https://drive.google.com/file/d/1HVOtA7YHojj1r93nWCS_EjpSzI1PTw39/view?usp=sharing).
+To run it yourself, see [Run the demo](#run-the-demo).
+
 MCP agents read tool descriptions as instructions, so a poisoned description can steer
 an agent into harmful actions such as leaking an SSH key. ToolWarden is a small
 fine-tuned guard (≤ 1.7B parameters) that flags malicious tool descriptions and, in its
@@ -48,8 +51,9 @@ intent-aware guard's latency, zero-shot vs fine-tuned, a held-out attack templat
 ## Dataset (v1.0)
 
 Frozen and ready to train on. Content view: 1,837 tool descriptions (516 malicious /
-1,321 benign); intent view: 7,547 request→call pairs. All attack data is real (MCPTox)
-or hand-authored — nothing is model-generated. The hard positive class is MCPTox's
+1,321 benign); intent view: 7,547 request→call pairs. Attacks come from MCPTox or are
+hand-authored; we generated none with a model. MCPTox's own attacks were written with
+few-shot LLM prompting and manual review. The hard positive class is MCPTox's
 implicit-overt attacks; a 35-row hand-authored stealthy set (30 attacks + 5 benign
 twins) is held out in the test split as a generalization check. Full counts, length
 spread, labeling agreement (Cohen's κ 0.65 binary), and provenance are in
@@ -65,7 +69,8 @@ spread, labeling agreement (Cohen's κ 0.65 binary), and provenance are in
 | `guard/` | input formats, training, scoring, threshold tuning, analysis |
 | `configs/` | guard run configs: 3 backbones × 2 input formats |
 | `scripts/`, `notebooks/` | Modal GPU runner, results page generator, Colab notebook |
-| `proxy/`, `report/` | MCP proxy demo and final report (in progress) |
+| `proxy/` | MCP proxy, guard adapters and the demo |
+| `overleaf/` | final report source, IEEE conference template |
 | `docs/` | design and how-to docs ([index](docs/README.md)) |
 | `tests/` | CPU-only unit tests |
 
@@ -145,6 +150,7 @@ Details: [`proxy/demo/README.md`](proxy/demo/README.md).
 | The demo with the regex guard | Any machine that runs `qwen3:8b` in Ollama. We used a Mac and a Colab T4. | None |
 | The demo with guard v1 | An NVIDIA GPU. A Colab T4 is enough. | Colab GPU time |
 | Training all 19 guard runs and the analysis | Modal A10G GPUs | About $4 in total |
+| The extra analyses in [`docs/extra-analyses.md`](docs/extra-analyses.md) | Modal L4 and T4 GPUs | About $4 more |
 | The API judge baseline | An Anthropic API key | Billed per token. [`baselines/LATENCY.md`](baselines/LATENCY.md) prices 1,000 checks. |
 
 How we handled the TA's feedback on the proposal: [docs/ta-feedback.md](docs/ta-feedback.md).
