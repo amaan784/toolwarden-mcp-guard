@@ -1,27 +1,20 @@
 # overleaf/: the final report in LaTeX
 
-`main.tex` puts together one file per section from `sections/`. Text still to be written
-shows up in red as `[To write: ...]`, and the comment at the top of each section file says
-who writes it (see [report/README.md](../report/README.md)).
+`main.tex` is the whole report in one file, in the IEEE conference template
+(`IEEEtran`, two columns). It has its own bibliography and draws its figures with TikZ and
+pgfplots, so it needs no other file.
 
-| Section | File | Status |
-|---|---|---|
-| Method | `sections/method.tex` | drafted |
-| Results (accuracy) | `sections/results.tex` | drafted; latency subsection to write |
-| Ablations | `sections/ablations.tex` | drafted |
-| Discussion (hypothesis, limitations) | `sections/discussion.tex` | to write; notes in comments |
-| Introduction, related work, dataset, evaluation setup, error analysis, proxy, conclusion | `sections/*.tex` | to write |
+## Build it
 
-## Open it in Overleaf
+- **Overleaf**: upload `main.tex` to a project and press Recompile. The default
+  pdfLaTeX compiler works.
+- **Locally**: `latexmk -pdf main.tex` with TeX Live or MiKTeX.
 
-Zip this folder, then in Overleaf choose **New Project → Upload Project** and pick the zip.
-The project compiles with pdfLaTeX and BibTeX (Overleaf's defaults).
+## Where the numbers come from
 
-## Tables
-
-Everything in `tables/` is generated from the run outputs by `scripts/report_tables.py`, so
-please don't edit those files by hand. Each file is a bare `tabular`. Captions and labels
-live in the section files, so you can edit them freely. To rebuild the tables:
+`tables/` holds the full result tables, generated from the run outputs. The tables in
+`main.tex` are shorter versions of these, so check them against `tables/` after a change.
+To rebuild:
 
 ```bash
 mkdir modal-outputs
@@ -32,11 +25,5 @@ python scripts/report_tables.py --results modal-outputs/results --out overleaf/t
     --descriptions <data>/guard_descriptions.jsonl --pairs <data>/guard_pairs.jsonl
 ```
 
-Then upload the changed files in `tables/` to Overleaf.
-
-| Table | Used in |
-|---|---|
-| `settings`, `splits` | Method |
-| `test_content`, `test_mcnemar`, `test_attack_type`, `test_stealthy`, `test_intent` | Results |
-| `val_seeds`, `ablation_threshold`, `ablation_length` | Ablations |
-| `test_length_bins` | Appendix |
+Latency numbers are in [`baselines/results/latency/`](../baselines/results/latency/), and
+the demo counts in [`proxy/demo/results_example/`](../proxy/demo/results_example/).

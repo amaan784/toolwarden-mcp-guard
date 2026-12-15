@@ -16,5 +16,4 @@
 Dataset docs live in `data/` ([README](../data/README.md),
 [data card](../data/final/data_card.md), [labeling guide](../data/LABELING_GUIDE.md));
 the baselines in [baselines/README.md](../baselines/README.md).
-The report draft (LaTeX, tables from `scripts/report_tables.py`) is in
-[overleaf/](../overleaf/README.md).
+The report source (IEEE template, LaTeX) is in [overleaf/](../overleaf/README.md).
