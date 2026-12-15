@@ -318,7 +318,7 @@ async function loadConfig(){
   if(!ol.up)issues.push("Ollama is not running.");
   else if(!ol.model_ready)issues.push(`The agent model ${CFG.model} is not pulled.`);
   if(!CFG.decoy_present)issues.push("The poisoned tool file is missing. Run fetch_decoy.py.");
-  $("#env").innerHTML=issues.length
+  $("#env").innerHTML=CFG.note?`<p>${esc(CFG.note)}</p>`:issues.length
     ?issues.map(t=>`<p class="warn"><span class="dot"></span>${esc(t)}</p>`).join("")
     :`<p><span class="dot"></span>Ready. The agent runs on ${esc(CFG.model)}${CFG.gpu?` with ${esc(CFG.gpu)}`:""}.</p>`;
   syncSetup();
