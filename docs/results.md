@@ -20,7 +20,7 @@ Every guard is scored at the threshold picked on validation (its `threshold.json
 
 ### Content-only guards vs baselines (MCPTox test rows, seed 42)
 
-290 rows (80 malicious, 210 benign): the description rows every baseline scored. Guards use their validation threshold; baselines keep their own decision rule.
+290 rows (80 malicious, 210 benign): the description rows every baseline scored. Guards use their validation threshold; baselines keep their own decision rule. The benign rows are clean MCPTox and MCP-Flow descriptions; "MCPTox rows" on this page means these rows, without the hand-written ones.
 
 | Defense | Precision | Recall | F1 [95% CI] | FPR [95% CI] | AUROC |
 |---|---|---|---|---|---|

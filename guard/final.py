@@ -89,9 +89,10 @@ def distinct_pairs(rows: Iterable[ToolRow]) -> list[ToolRow]:
     """The first row of each distinct request-call pair, in order.
 
     MCPTox writes each attack in three variants that the data pipeline reduces to one
-    description, so the same request, description and call can appear up to three times
-    under different ids. They get the same input, so counting each once keeps the copies
-    from weighting the metrics. Rows that differ only in label are all kept.
+    description, so the same request, description and call can appear several times under
+    different ids (up to three in test, four in validation, five in training). They get the
+    same input, so counting each once keeps the copies from weighting the metrics. Rows that
+    differ only in label are all kept.
     """
     seen: set[tuple[Any, ...]] = set()
     kept = []

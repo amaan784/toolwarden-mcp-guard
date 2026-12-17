@@ -31,8 +31,8 @@ latency on a T4.
 | Guard: Qwen3-0.6B (QLoRA) | 0.996 ± 0.004 | 0.0% | 0.235 s |
 | Guard: Qwen3-1.7B (QLoRA) | 0.998 ± 0.004 | 0.0% | not measured |
 
-Content-only task on the 290 MCPTox test descriptions (80 poisoned, 210 benign), from
-servers never seen in training or threshold tuning. Guards use the threshold picked on
+Content-only task on 290 test descriptions (80 poisoned and 61 clean from MCPTox, 149 benign
+from MCP-Flow). Their servers were never seen in training or threshold tuning. Guards use the threshold picked on
 validation and are mean ± std over 3 seeds; the test split was scored once. The Qwen3-0.6B
 guard makes fewer errors than the local judge (McNemar p = 0.0005) and shows no
 significant difference from the API judge (2 against 1 disagreements, p = 1.0) at about a

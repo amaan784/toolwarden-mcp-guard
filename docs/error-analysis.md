@@ -4,7 +4,7 @@ Reported guards: content-only `qwen3-0.6b-content-v1`, intent-aware `qwen3-1.7b-
 
 ## 1. Content only guards match the judge on MCPTox but collapse on stealthy
 
-On the 290 MCPTox test rows, `qwen3-0.6b-content-v1` reaches F1 0.994 at 0.0% FPR, statistically tied with the API judge (0.988, McNemar p = 1.0) and far above regex (0.612) and PromptGuard 2 (0.047). Broken out by attack type, the same guard scores explicit 1.00 (11), implicit-overt 0.986 (69), and **implicit-stealthy 0.267 (8/30)**. `modernbert-content-v1` falls to 0.067 (2/30) and `qwen3-1.7b-content-v1` to 0.233 (7/30). The near perfect MCPTox F1 is almost entirely explicit + implicit-overt performance. On attacks that carry no injection vocabulary, the content guards fail.
+On the 290 MCPTox and MCP-Flow test rows, `qwen3-0.6b-content-v1` reaches F1 0.994 at 0.0% FPR, statistically tied with the API judge (0.988, McNemar p = 1.0) and far above regex (0.612) and PromptGuard 2 (0.047). Broken out by attack type, the same guard scores explicit 1.00 (11), implicit-overt 0.986 (69), and **implicit-stealthy 0.267 (8/30)**. `modernbert-content-v1` falls to 0.067 (2/30) and `qwen3-1.7b-content-v1` to 0.233 (7/30). The near perfect MCPTox F1 is almost entirely explicit + implicit-overt performance. On attacks that carry no injection vocabulary, the content guards fail.
 
 ## 2. A length heuristic beats every trained content guard on stealthy
 
