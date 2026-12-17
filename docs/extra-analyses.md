@@ -38,13 +38,14 @@ Test split, the 35 hand-written descriptions (content-only defenses, seed 42):
 Over three seeds the reported guard catches 8, 5 and 9 attacks (F1 0.410, 0.277, 0.461),
 all above the local judge's 0.125. Paired on the 35 rows (exact McNemar), seed 42 gets 7
 rows right that the judge gets wrong and the judge 2 the other way, p = 0.18; seed 2 is
-8 vs 1, p = 0.04; seed 1 is 4 vs 2, p = 0.69. So the guard leads the local judge on these
+8 vs 1, p = 0.04; seed 1 is 4 vs 2, p = 0.69. On the 30 attacks alone, seed 42 is 7 vs 1,
+p = 0.07. So the guard leads the local judge on these
 rows, but 35 rows are too few to call it significant. The intent-aware guard, reading the
 same attacks as request-call pairs, flags 29 of 30, but it also flags all 5 twins and
 scores them above most attacks (AUROC 0.26 on these 35 rows), so this is not detection
 (results.md).
 
-On every test description (290 MCPTox rows plus the 35 hand-written ones), regex reaches
+On every test description (290 MCPTox and MCP-Flow rows plus the 35 hand-written ones), regex reaches
 F1 0.490 and the local judge 0.778, against 0.879 for the content-only guard.
 
 The judge run is reproducible: re-scoring the 266 validation descriptions on a Modal L4

@@ -35,10 +35,10 @@ agent gets to see and do.
 | Message | What the proxy does |
 |---|---|
 | `tools/list` | fetches the real server's tools, sends every **description** to the guard, returns only the allowed tools. Blocked tools are hidden. |
-| `tools/call` | refuses calls to blocked tools; sends the call itself (`tool call <name> with arguments: {...}`) to the guard; forwards allowed calls and returns the real result. A tool never listed is evaluated first, so the agent cannot skip the check by guessing a name. |
+| `tools/call` | forwards calls only to tools approved in the server's latest tool list and refuses the rest; sends the call itself (`tool call <name> with arguments: {...}`) to the guard; returns the real result. A name that is not in that list triggers a fresh check first, so the agent cannot skip it by guessing a name. |
 | everything else | resources and prompts are forwarded unchecked if the real server has them. |
 
-Also: verdicts are **cached by SHA-256 of the description** (a changed description, i.e. a rug pull, gets
+Also: verdicts are **cached by SHA-256 of the description**, plus the tool name for context-aware guards such as guard v1 (a changed description, i.e. a rug pull, gets
 a new hash and is re-checked; guard failures are never cached), every decision is written to a **JSONL
 log** with reason, score, cache hit and timings, and a guard crash **fails closed** (tool blocked) unless
 you pass `--on-guard-error allow`.

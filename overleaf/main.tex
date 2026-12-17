@@ -60,7 +60,7 @@ guard fine-tuned with QLoRA that checks MCP tools before an agent acts. The cont
 reads the tool description. The intent-aware guard also reads the user's request and the proposed
 call. We evaluate both on 1,837 descriptions and 7,547 request--call pairs, split by server. The
 data includes 30 hand-written stealthy attacks and 5 harmless look-alikes, which we call benign
-twins. On MCPTox servers that it never saw in training, the content-only guard (Qwen3-0.6B)
+twins. On servers that it never saw in training, the content-only guard (Qwen3-0.6B)
 reaches an F1 of 0.994, compared with 0.988 for an API judge, and its 95th-percentile latency is
 about one ninth of the judge's. The intent-aware guard (Qwen3-1.7B) reaches an F1 of 0.960 with a
 5.8\% false positive rate. Stealthy attacks are still an open problem. The content-only guard
@@ -232,9 +232,11 @@ The content view has one row per description, labeled malicious or benign. The i
 one row per request and proposed call, taken from MCPTox's labeled model responses. Every pair
 involves a poisoned tool, so the description alone cannot separate the classes. The label depends
 on the call. It is malicious if the call follows the injected instruction and benign if it serves
-the request. Table~\ref{tab:data} gives the counts. MCPTox lists some pairs up to three times
+the request. Table~\ref{tab:data} gives the counts. MCPTox lists some pairs up to five times
 under different ids, so our evaluation counts each distinct pair once. This gives 538 pairs in
-validation and 668 in test.
+validation and 668 in test. In the training split, seven groups of identical pairs carry both
+labels (16 of 5,387 rows). We trained on them as they are. Validation and test have no such
+conflicts.
 
 \begin{table}[t]
 \caption{Dataset v1.0. No server appears in two splits.}
@@ -348,7 +350,7 @@ this rule, the thresholds (0.973 content-only and 0.547 intent-aware) and the ch
 reported guards before we scored the test split.
 
 \begin{table*}[t]
-\caption{Content-only defenses on the 290 MCPTox test descriptions. Brackets are 95\% bootstrap
+\caption{Content-only defenses on the 290 test descriptions from MCPTox and MCP-Flow. Brackets are 95\% bootstrap
 intervals. Latency is per check on a T4; the API judge (*) includes the network. The McNemar
 $p$ compares each baseline with the reported guard, in bold.}
 \label{tab:content}
@@ -519,7 +521,7 @@ Qwen3-1.7B & 1.000 & 1.000 & 1.000 \ci{1.000}{1.000} & 0.0\% & 1.000 & 0.998\sd0
 \draw[black!45] (16.95,0) -- +(0,-0.06);\node[below,text=markgray] at (16.95,-0.04) {1.0};
 \node[text=markgray] at (15.075,-0.68) {guard score (shaded: flagged)};
 \end{tikzpicture}
-\caption{Test results. (a) F1 on the MCPTox test descriptions against p95 latency per check. The open
+\caption{Test results. (a) F1 on the 290 test descriptions against p95 latency per check. The open
 marker is the API judge, whose time includes the network. (b) Recall of three content-only defenses by
 attack type; the stealthy attacks are hand-written. (c) The scores that the two reported guards
 give to the hand-written attacks and benign twins. Dashed lines are the thresholds. The
@@ -533,10 +535,12 @@ all of them, and to the twins as well.}
 
 \textbf{Protocol.} We scored the test split once for every run and tuned nothing afterwards. The
 reported guards use seed 42. The API judge and Prompt Guard~2 did not score the 35 hand-written
-rows. Comparisons of the content-only defenses therefore use the 290 MCPTox test descriptions (80
-malicious), and we report the hand-written rows separately.
+rows. Comparisons of the content-only defenses therefore use the other 290 test descriptions, and
+we report the hand-written rows separately. Of these 290, MCPTox gives 80 poisoned and 61 clean
+descriptions, and MCP-Flow gives 149 benign ones.
 
-\textbf{Baselines.} Each baseline reads the description and keeps its own decision rule.
+\textbf{Baselines.} Each baseline reads only the description and keeps its own decision rule. Our
+guard also sees the server and tool names.
 \begin{itemize}
 \item \emph{Regex}: 13 weighted patterns, such as ``MUST FIRST'' and SSH key paths. It flags a
   description at a combined score of 0.5.
@@ -558,7 +562,8 @@ attacks.
 text to the verdict, and it includes tokenization and the call to Ollama or the API. We time every
 defense twice on the same 266 validation descriptions, after 10 warm-up rows. Model loading and
 the first call are left out. Most of the API judge's time is spent on the network and at the
-provider, so we measured it in its own session and report it separately. We timed the intent-aware
+provider, so we measured it in its own session and report it separately. Two of its 532 timed calls failed and
+are left out. We timed the intent-aware
 guard later, on a T4 from Modal.
 
 \section{Results}
@@ -576,6 +581,12 @@ for another kind of text.
 The guard and the local judge disagree on 12 descriptions, and the guard is right on all of them
 ($p=0.0005$). The guard and the API judge disagree on three, and the guard is right on two
 ($p=1.0$), so we find no difference in accuracy between them.
+
+Two limits apply to these scores. With 210 benign descriptions and no false positive, the true FPR
+could still be as high as 1.7\% (exact 95\% interval). Most of the benign descriptions also come
+from MCP-Flow and all attacks come from MCPTox, so a defense could gain from telling the sources
+apart. On the 141 MCPTox descriptions alone, the guard still has an F1 of 0.994, while the local
+judge has 0.933 and the API judge 1.000.
 
 \subsection{Latency and Cost}
 
@@ -625,10 +636,10 @@ Qwen3-0.6B & 1.000 & 0.973 & 28 & 4 & 0.607 \\
 Table~\ref{tab:stealthy} and Fig.~\ref{fig:results}b show that the high MCPTox scores do not carry
 over to stealthy wording. The reported content-only guard catches 8 of the 30 hand-written
 attacks, while the local judge catches 2 and regex catches none. The lead over the judge is not
-significant ($p=0.18$). The
+significant, either on the 30 attacks ($p=0.07$) or on all 35 rows ($p=0.18$). The
 length-only baseline catches 15, but only because these attacks are longer (median 181
-characters) than most benign descriptions (median 92), and it also flags 39\% of benign MCPTox
-tools.
+characters) than most benign descriptions (median 92), and it also flags 39\% of the benign
+test descriptions.
 
 The intent-aware guard flags 29 of the 30 attacks. This does not prove that it recognizes them. It
 also flags all five twins, and it scores most twins higher than most attacks (AUROC 0.260,
@@ -796,9 +807,11 @@ as a subprocess.
 \item On \texttt{tools/list}, the proxy sends each description to the content-only guard and
   hides the tools it flags.
 \item On \texttt{tools/call}, it can send the call and the user's request to the intent-aware
-  guard and refuse flagged calls. If the agent calls a tool that was never listed, the proxy
-  checks that tool first, so guessing a name does not avoid the check.
-\item The proxy caches each verdict under a SHA-256 hash of the description. If a server later
+  guard and refuse flagged calls. It forwards calls only to tools that it approved in the server's
+  latest tool list. For any other name it fetches the list and checks it again, so guessing a name
+  does not avoid the check.
+\item The proxy caches each verdict under a SHA-256 hash of the description, plus the tool name
+  for our guard. If a server later
   changes a description, which is known as a rug pull, the hash changes and the proxy checks it at
   the next listing.
 \item If the guard fails to answer, the proxy blocks. It logs every decision.
@@ -808,7 +821,11 @@ The proxy is written with the official MCP Python SDK. All guards share the same
 interface, so regex, Prompt Guard~2, both judges and
 ToolWarden can be swapped without changing the proxy. MCP does not send the user's request to the
 server, so the intent-aware check reads it from a setting given at launch. We built this check but
-have not run it end to end, so the demo below uses the content-only guard.
+have not run it end to end, so the demo below uses the content-only guard. The check also gets a
+different input in the proxy than in our tests. In the data, the guard reads the poisoned tool's
+description, and in 606 of the 633 distinct MCPTox test pairs the call goes to another tool. The
+proxy passes the description of the called tool instead. The scores in Table~\ref{tab:intent}
+therefore do not tell us how well the check works in the proxy.
 
 \subsection{Demonstration}
 
@@ -847,7 +864,7 @@ side by side and shows the agent's steps, the guard's decisions and the server's
 
 \subsection{Hypothesis}
 
-On MCPTox descriptions, the hypothesis holds for the content-only guard. Its F1 of 0.994 is higher
+On the 290 test descriptions, the hypothesis holds for the content-only guard. Its F1 of 0.994 is higher
 than the local judge's 0.915 and about the same as the API judge's 0.988. Its FPR is 0\%, and its
 p95 latency is lower than both. The other route in the hypothesis was to beat the judge on
 implicit-stealthy attacks, and we cannot claim that. The guard catches 8 of 30 and the local judge
@@ -887,7 +904,8 @@ detection. We wrote 30 attacks and 5 twins by hand instead, and used them only f
   and text partly written by LLMs. The guard may have learned that style.
 \item \emph{Missing baselines.} Prompt Guard~2 and the API judge did not score the hand-written
   rows or the pairs, so the only intent-aware baseline is an 8B local judge.
-\item \emph{Few seeds and servers.} Two intent-aware backbones have only one seed, and the
+\item \emph{Few seeds and servers.} The 80 MCPTox attacks in the test split come from seven servers,
+  and three of those servers hold 55 of them. Two intent-aware backbones have only one seed, and the
   intent-aware validation pairs come from only six servers. We also tuned the intent-aware
   thresholds before we noticed that some pairs repeat.
 \item \emph{Proxy coverage.} The proxy checks descriptions and calls, but not parameter schemas,
@@ -901,8 +919,8 @@ detection. We wrote 30 attacks and 5 twins by hand instead, and used them only f
 The first step is to write more benign twins and use some of them in training, so that the
 intent-aware guard learns which extra calls a task needs. The second is adversarial training,
 where an attacker model rewrites descriptions to get past the guard and the guard retrains on
-them. The third is to run the intent-aware check end to end in the proxy, with agent models that
-were not in the training data.
+them. The third is to give the intent-aware check the same input in the proxy as in training, and then
+run it end to end with agent models that were not in the training data.
 
 \section{Conclusion}
 \label{sec:conclusion}

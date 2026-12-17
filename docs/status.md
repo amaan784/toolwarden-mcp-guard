@@ -32,7 +32,7 @@ seeds, tuned thresholds, attack types and length bins): **[results.md](results.m
 
 In short (test, scored once):
 
-- **Content-only, MCPTox test rows** (290 descriptions from unseen servers; mean ± std over
+- **Content-only, test rows from MCPTox and MCP-Flow** (290 descriptions from unseen servers; mean ± std over
   3 seeds at the validation thresholds): Qwen3-0.6B F1 0.996 ± 0.004 and Qwen3-1.7B
   0.998 ± 0.004, both at 0% FPR; ModernBERT 0.987 ± 0.006. Local judge 0.915, API judge
   0.988. McNemar (seed 42, Qwen3-0.6B): better than the local judge (12 vs 0 rows only one
@@ -80,7 +80,7 @@ validation.
 
 - **Baselines on the 35 hand-written rows:** regex 0 of 30, local judge 2 of 30 (F1 0.125),
   length only 15, content-only guard 8 (seed 42; 5 and 9 on the other seeds). Guard vs local
-  judge, McNemar p = 0.18 (seed 42). The local judge run reproduces the committed verdicts
+  judge, McNemar p = 0.18 on the 35 rows and 0.07 on the 30 attacks (seed 42). The local judge run reproduces the committed verdicts
   exactly on all 266 validation rows.
 - **Intent-aware LLM judge** (`local_judge_intent`, the local judge reading the request,
   description and call): below chance on validation with three prompts (AUROC 0.36 to

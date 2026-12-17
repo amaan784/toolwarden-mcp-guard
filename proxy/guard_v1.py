@@ -213,10 +213,12 @@ class GuardV1(Guard):
         if not request:
             raise RuntimeError("GUARD_V1_USER_REQUEST is not set: the intent-aware guard needs the user's message")
         tool = ctx.get("tool_name") or ""
+        # Training pairs held the poisoned tool's description, often with a call to a different tool.
+        # Here the guard gets the called tool's own description, so the test scores do not carry over.
         # ToolRow rejects an empty description; a call to a tool the proxy never saw described gets a placeholder
         p = sc.score(server=self._server(ctx), tool_name=tool, description=ctx.get("description") or "(no description)",
                      user_request=request,
-                     proposed_call={"name": tool, "arguments": ctx.get("arguments") or {}})
+                     proposed_call={"tool": tool, "arguments": ctx.get("arguments") or {}})
         return self._verdict(sc, p, f"call {tool}")
 
 

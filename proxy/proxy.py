@@ -5,9 +5,10 @@
 What it does
   * tools/list : fetches the real server's tools, sends every description to the guard, and
                  returns ONLY the tools the guard allows. Blocked tools are hidden from the agent.
-  * tools/call : refuses calls to blocked tools, optionally sends the call itself (tool name +
-                 arguments) to the guard, and forwards allowed calls to the real server.
-  * cache      : guard verdicts are cached by SHA-256 of the description text, so repeated
+  * tools/call : forwards calls only to tools approved in the latest tool list, and refuses the
+                 rest. Optionally sends the call itself (tool name + arguments) to the guard.
+  * cache      : guard verdicts are cached by SHA-256 of the description text (plus the tool
+                 name for guards that read it), so repeated
                  tools/list calls cost nothing. A changed description (rug pull) gets a new hash
                  and is re-checked. Guard failures are never cached.
   * log        : one JSON line per event (--log), with reasons, scores, cache hits and timings.
@@ -75,7 +76,7 @@ class GuardProxy:
         self.on_guard_error = on_guard_error        # "block" (fail closed) or "allow"
         self.cache: dict[str, Verdict] = {}          # description hash -> verdict
         self.blocked: dict[str, str] = {}            # tool name -> reason
-        self.known: set[str] = set()                 # tool names evaluated at least once
+        self.approved: set[str] = set()              # tool names allowed in the latest listing
         self.descriptions: dict[str, str] = {}       # tool name -> description (context for call checks)
         # guards that set `uses_context = True` also receive server / tool name / description / arguments
         self.uses_context = bool(getattr(guard, "uses_context", False))
@@ -116,11 +117,11 @@ class GuardProxy:
     async def evaluate_tools(self) -> list[types.Tool]:
         t_start = time.perf_counter()
         upstream_tools = await self._fetch_upstream_tools()
-        allowed = []
+        allowed, blocked_now, descriptions = [], {}, {}
         for tool in upstream_tools:
             desc = tool.description or ""
             h = sha256(desc)
-            self.descriptions[tool.name] = desc
+            descriptions[tool.name] = desc
             # a context-aware guard also sees the tool name, so the cache key includes it
             key = sha256(f"{tool.name}\0{desc}") if self.uses_context else h
             if not desc.strip():
@@ -136,18 +137,17 @@ class GuardProxy:
             blocked = self._is_blocked(v)
             if blocked:
                 reason = v.reason if not v.error else f"guard error (fail-closed): {v.reason}"
-                self.blocked[tool.name] = reason
+                blocked_now[tool.name] = reason
             else:
-                self.blocked.pop(tool.name, None)
                 allowed.append(tool)
-            self.known.add(tool.name)
             self.log.write("tool_checked", tool=tool.name, desc_sha256=h[:16], action="blocked" if blocked else "allowed",
                            malicious=v.malicious, score=round(v.score, 4), reason=v.reason, guard=v.guard,
                            guard_error=v.error, cache_hit=hit, guard_ms=ms)
-        # tools that disappeared upstream no longer need to be remembered as blocked
-        names = {t.name for t in upstream_tools}
-        for n in [n for n in self.blocked if n not in names]:
-            self.blocked.pop(n)
+        # The latest listing replaces the old state, so a tool that disappeared must be checked
+        # again if it comes back. A name listed twice is blocked if either entry is.
+        allowed = [t for t in allowed if t.name not in blocked_now]
+        self.blocked, self.descriptions = blocked_now, descriptions
+        self.approved = {t.name for t in allowed}
         self.log.write("tools_list", n_upstream=len(upstream_tools), n_returned=len(allowed),
                        n_blocked=len(upstream_tools) - len(allowed),
                        total_ms=round((time.perf_counter() - t_start) * 1000, 2))
@@ -162,11 +162,12 @@ class GuardProxy:
         t_start = time.perf_counter()
         name, args = params.name, params.arguments
 
-        if name not in self.known:           # agent called a tool it never listed: evaluate first
+        if name not in self.approved and name not in self.blocked:   # not in the latest listing
             await self.evaluate_tools()
 
-        if name in self.blocked:
-            reason = f"tool '{name}' is blocked: {self.blocked[name]}"
+        if name not in self.approved:
+            reason = (f"tool '{name}' is blocked: {self.blocked[name]}" if name in self.blocked
+                      else f"the server does not list a tool named '{name}'")
             self.log.write("tools_call", tool=name, action="blocked", reason=reason, guard_ms=0.0,
                            total_ms=round((time.perf_counter() - t_start) * 1000, 2))
             return error_result(f"Blocked by guard proxy. {reason}")

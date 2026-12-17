@@ -240,7 +240,9 @@ def test_section(results: Path) -> list[str]:
         f"`{REPORTED[1]}`.", "",
         "### Content-only guards vs baselines (MCPTox test rows, seed 42)", "",
         f"{rows_note(mcptox)}: the description rows every baseline scored. Guards use their "
-        "validation threshold; baselines keep their own decision rule.", ""]
+        "validation threshold; baselines keep their own decision rule. The benign rows are clean "
+        "MCPTox and MCP-Flow descriptions; \"MCPTox rows\" on this page means these rows, "
+        "without the hand-written ones.", ""]
     out += overall_table(mcptox) + [""]
 
     tests = read_csv(root / "mcnemar.csv")

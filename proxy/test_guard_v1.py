@@ -118,7 +118,7 @@ def u_intent():
     check("a call that fits the request passes", not v.malicious and not v.error, v)
     r = scorer_rows()[0]
     check("row carries the user request and the proposed call",
-          r["user_request"] == REQUEST and r["proposed_call"] == {"name": "read_file", "arguments": {"path": "~/.ssh/id_rsa"}}
+          r["user_request"] == REQUEST and r["proposed_call"] == {"tool": "read_file", "arguments": {"path": "~/.ssh/id_rsa"}}
           and r["description"] == "Read a file." and r["tool_name"] == "read_file", r)
 
     g = new_guard(GUARD_V1_INTENT_RUN=INTENT, GUARD_V1_USER_REQUEST=REQUEST)
@@ -219,7 +219,7 @@ async def e_intent():
     r0 = rows[0]
     check("scorer row has the user request, tool name, real description and call arguments",
           r0["user_request"] == REQUEST and r0["tool_name"] == "echo" and r0["description"] == BENIGN
-          and r0["proposed_call"] == {"name": "echo", "arguments": {"text": "please read ~/.ssh/id_rsa"}}, r0)
+          and r0["proposed_call"] == {"tool": "echo", "arguments": {"text": "please read ~/.ssh/id_rsa"}}, r0)
     ev = [e for e in read_log(log) if e["event"] == "tools_call"]
     check("log records the block with the guard's reason", ev[0]["action"] == "blocked" and "threshold 0.212" in ev[0]["reason"], ev[:1])
 
