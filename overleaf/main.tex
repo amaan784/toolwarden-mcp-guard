@@ -52,21 +52,21 @@ UNI: drt2145}}
 \maketitle
 
 \begin{abstract}
-Agents built on the Model Context Protocol (MCP) read each tool's description as
-instructions, so a malicious server can poison a description to steer an agent into harmful
-calls, such as leaking a private key. On the MCPTox benchmark these attacks succeed 36.5\%
-of the time on average. Asking a large language model to judge every tool is accurate but
-slow. We present ToolWarden, a small guard fine-tuned with QLoRA that screens MCP tools
-before an agent acts. Its content-only format reads the tool description. Its intent-aware
-format also reads the user's request and the proposed call. We evaluate it on 1,837
-descriptions and 7,547 request--call pairs split by server, including 30 hand-written
-stealthy attacks and 5 benign twins. On unseen MCPTox servers the content-only guard
-(Qwen3-0.6B) reaches F1 0.994, against 0.988 for an API judge, at about one ninth of the
-judge's 95th-percentile latency. The intent-aware guard (Qwen3-1.7B) reaches F1 0.960 at a
-5.8\% false positive rate. Stealthy poisoning remains open: the content-only guard catches 8
-of the 30 hand-written attacks, and the intent-aware guard flags 29 but also flags all five
-benign twins. Running inside an MCP proxy, the content-only guard prevented every leak in 10
-runs of an attack that leaked a key in all 10 runs without it.
+Agents that use the Model Context Protocol (MCP) treat each tool's description as instructions. A
+malicious server can hide commands in a description and make the agent do harm, such as leaking a
+private key. On the MCPTox benchmark, these attacks succeed 36.5\% of the time on average. A large
+language model can judge every tool accurately, but it is slow. We present ToolWarden, a small
+guard fine-tuned with QLoRA that checks MCP tools before an agent acts. The content-only guard
+reads the tool description. The intent-aware guard also reads the user's request and the proposed
+call. We evaluate both on 1,837 descriptions and 7,547 request--call pairs, split by server. The
+data includes 30 hand-written stealthy attacks and 5 harmless look-alikes, which we call benign
+twins. On MCPTox servers that it never saw in training, the content-only guard (Qwen3-0.6B)
+reaches an F1 of 0.994, compared with 0.988 for an API judge, and its 95th-percentile latency is
+about one ninth of the judge's. The intent-aware guard (Qwen3-1.7B) reaches an F1 of 0.960 with a
+5.8\% false positive rate. Stealthy attacks are still an open problem. The content-only guard
+catches only 8 of the 30 hand-written attacks. The intent-aware guard flags 29 of them, but it
+also flags all five benign twins. In a live demo, an attack leaked a key in all 10 runs without a
+guard. With the content-only guard in an MCP proxy, it leaked the key in none of 10 runs.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -76,32 +76,31 @@ Model Context Protocol, tool poisoning, prompt injection, LLM agents, QLoRA, gua
 \section{Introduction}
 \label{sec:intro}
 
-Large language model (LLM) agents increasingly act through the Model Context Protocol (MCP),
-which lets an agent discover and call tools exposed by external servers. The agent reads each
-tool's natural-language description as part of its instructions. A malicious server can
-therefore embed directives in a description that steer the agent into harmful actions, such
-as reading a private key, without running any code itself. This attack, tool poisoning, is
-effective. On the MCPTox benchmark \cite{mcptox}, poisoned descriptions succeeded 36.5\% of
-the time on average across 20 agent settings, and tool poisoning is third on the OWASP MCP
-Top 10 \cite{owasp}. The people exposed are developers and security teams who connect agents
-to third-party servers they do not control. They need a defense cheap enough to run on every
-tool before the agent acts.
+Large language model (LLM) agents increasingly use the Model Context Protocol (MCP) to find and
+call tools on external servers. The agent reads each tool's description as part of its
+instructions. A malicious server can therefore hide commands in a description and steer the agent
+into harmful actions, such as reading a private key, without running any code itself. This attack
+is called tool poisoning, and it works. On the MCPTox benchmark \cite{mcptox}, poisoned
+descriptions succeeded 36.5\% of the time on average across 20 agent settings. OWASP ranks tool
+poisoning third in its MCP Top 10 \cite{owasp}. The people at risk are developers and security
+teams who connect agents to third-party servers that they do not control. They need a defense that
+is cheap enough to run on every tool before the agent acts.
 
-Existing defenses trade cost against coverage. Regular expressions are cheap but match only
-overt injection markers. Prompt-injection classifiers such as Prompt Guard are built for
-malicious user input and documents rather than tool metadata. An LLM-as-judge that assesses
-each description is accurate but slow, and hosted ones are billed per call. The cheap
-detectors also miss the hardest case, implicit-stealthy attacks, whose descriptions read as
-ordinary tool behavior.
+Existing defenses tend to be either cheap or accurate. Regular expressions are cheap, but they
+only match obvious attack phrases. Prompt-injection classifiers such as Prompt Guard are built for
+user input and documents, not for tool descriptions. An LLM-as-judge, which asks a large model to
+assess each description, is accurate but slow, and hosted models charge for every call. The cheap
+detectors also miss the hardest case, the implicit-stealthy attack, where the description reads
+like ordinary tool behavior.
 
 We ask one question: \emph{can a small fine-tuned guard detect malicious MCP tool
 descriptions, including implicit poisoning, as accurately as an LLM-as-judge while adding
-less latency per check?} Our hypothesis is that a guard of at most 1.7B parameters,
-fine-tuned with QLoRA, either reaches an F1 within three points of the judge or surpasses it
-on implicit-stealthy attacks, at a false positive rate (FPR) of at most 5\% and with lower
-p95 latency on a commodity T4 GPU. We study two input formats, a content-only guard that
-reads the description and an intent-aware guard that also reads the user's request and the
-proposed call.
+less latency per check?} Our hypothesis is about a guard of at most 1.7B parameters, fine-tuned
+with QLoRA. We expect it either to reach an F1 within three points of the judge's or to beat the
+judge on implicit-stealthy attacks. We also expect a false positive rate (FPR) of at most 5\% and
+a lower 95th-percentile (p95) latency than the judge on a commodity T4 GPU. We study two input
+formats. The content-only guard reads the description. The intent-aware guard also reads the
+user's request and the proposed call.
 
 \begin{figure}[t]
 \centering
@@ -142,18 +141,18 @@ This paper makes four contributions.
   implicit-stealthy attacks and 5 benign twins (Section~\ref{sec:dataset}).
 \item A small guard in two formats that runs on a single T4 with no external API call
   (Section~\ref{sec:method}).
-\item An evaluation showing that the content-only guard matches an API judge on MCPTox
-  attacks at about one ninth of its p95 latency, and where both formats still fail: stealthy
-  wording for one, unusual but legitimate calls for the other
+\item An evaluation in which the content-only guard matches an API judge on MCPTox attacks at
+  about one ninth of its p95 latency. It also shows where each format fails. The content-only
+  guard misses stealthy wording, and the intent-aware guard flags unusual but legitimate calls
   (Sections~\ref{sec:results}--\ref{sec:errors}).
-\item An MCP proxy that runs the guard between an agent and a server, demonstrated against a
-  poisoned file-system server (Section~\ref{sec:system}).
+\item An MCP proxy that runs the guard between an agent and a server, tested with a poisoned
+  file-system server (Section~\ref{sec:system}).
 \end{itemize}
 
 \textbf{Threat model and scope.} The attacker controls the text of a tool description. The
-attacker does not control the agent, the user's request, the proxy or the guard. We detect
-and block poisoned descriptions and the calls they cause, for English-language tools.
-Repairing descriptions and training against an adaptive attacker are out of scope.
+attacker does not control the agent, the user's request, the proxy or the guard. Our goal is to
+detect and block poisoned descriptions, and the calls they cause, for tools described in English.
+We do not repair descriptions, and we do not train against an attacker that adapts to the guard.
 
 \section{Related Work}
 \label{sec:related}
@@ -161,64 +160,67 @@ Repairing descriptions and training against an adaptive attacker are out of scop
 \subsection{Prompt Injection and Tool Poisoning}
 
 In indirect prompt injection, malicious instructions sit in external data that the model
-reads later. Greshake et al.~\cite{greshake} used it to compromise real applications,
-including Bing Chat, and benchmarks such as InjecAgent \cite{injecagent} and AgentDojo
-\cite{agentdojo} measure it for agents that read tool outputs. Tool poisoning moves the
-instructions into the tool description. The model reads them when a server registers its
+reads later. Greshake et al.~\cite{greshake} used it to compromise real applications, including
+Bing Chat. Benchmarks such as InjecAgent \cite{injecagent} and AgentDojo \cite{agentdojo} measure
+it for agents that read tool outputs. Tool poisoning puts the instructions in the tool description
+instead. The model reads them when a server registers its
 tools, before any tool runs, and the user may never see them.
 
 Hou et al.~\cite{hou} survey MCP and list 16 threat scenarios from four kinds of attacker.
-Public MCP marketplaces also lack a unified security vetting process \cite{mcpitp}, so users
-who connect to a server must trust its descriptions. MCPTox \cite{mcptox} measures the
-consequence on 45 real servers with 1,348 malicious cases. The most vulnerable agent followed
-the poison 72.8\% of the time, and no agent refused more than 3\% of the attacks. MCP-ITP
-\cite{mcpitp} automates implicit poisoning and lowers the detection rate of existing
-detectors to as little as 0.3\%.
+Public MCP marketplaces have no unified security review \cite{mcpitp}, so users have to trust the
+descriptions of any server they connect to. MCPTox \cite{mcptox} measures the damage with 1,348
+malicious cases on 45 real servers. The most vulnerable agent followed the poisoned instructions
+72.8\% of the time, and no agent refused more than 3\% of the attacks. MCP-ITP \cite{mcpitp}
+generates implicit attacks automatically. In the worst case, an existing detector catches only
+0.3\% of them.
 
 \subsection{Detection and Defense}
 
 \textbf{Light detectors.} Mattsson et al.~\cite{mattsson} compare rules and trained models on
 MCP descriptions. YARA rules reach 31.3\% F1, while fine-tuned BERT, an SVC and a BiLSTM all
-reach 100\%. Their malicious examples all come from MCPTox and the data is split 90/10,
-with no split by server described, so the result does not show how such a detector handles an
-unseen server or an attack written another way. Llama Prompt Guard~2 \cite{promptguard} is a
+reach 100\%. All of their malicious examples come from MCPTox. They split the data 90/10 and do
+not describe a split by server, so the result does not show how such a detector handles a new
+server or an attack written in another style. Llama Prompt Guard~2 \cite{promptguard} is a
 small classifier for explicit jailbreaks and injections in general text.
 
 \textbf{LLM-based defenses.} MCP-Guard \cite{mcpguard} combines static scanning, an E5-based
-detector and an LLM arbitrator. Task Shield \cite{taskshield} checks that every tool call
-serves the user's goal and lowers attack success on AgentDojo to 2.07\% with GPT-4o.
+detector and an LLM arbitrator. Task Shield \cite{taskshield} checks that every tool call serves
+the user's goal. With GPT-4o, it lowers attack success on AgentDojo to 2.07\%.
 LlamaFirewall \cite{llamafirewall} pairs Prompt Guard~2 with an LLM that audits the agent's
-reasoning for goal hijacking. The last two are closest to our intent-aware format, but both
+reasoning for goal hijacking. These last two are the closest to our intent-aware format, but both
 need a full LLM for each check.
 
 \textbf{Model internals.} MindGuard \cite{mindguard} traces a tool call back to its source
-through the agent's attention. It needs no training but needs access to the agent model's
-internals, which hosted models do not give.
+through the agent's attention. It needs no training, but it does need access to the agent model's
+internals, which hosted models do not expose.
 
 \subsection{Research Gap}
 
-Three gaps remain. First, small fine-tuned guards have rarely been compared with LLM judges on
-accuracy, FPR and latency together, on commodity hardware and on servers unseen in training.
-Second, high scores on one benchmark may reflect its wording. Testing this takes attacks
-written independently of that benchmark, and benign tools that resemble them. Third,
-checking a call against the user's intent has relied on full LLMs, and it is unclear whether
-a small model can do it without many false alarms. ToolWarden addresses the first gap
-directly and gives first evidence on the other two.
+Three gaps remain. First, few studies compare small fine-tuned guards with LLM judges on accuracy,
+FPR and latency together, using commodity hardware and servers that were not in training. Second,
+a high score on one benchmark may only mean that the detector learned its wording. To test this,
+we need attacks written independently of the benchmark, and benign tools that look like them.
+Third, the methods above that check a call against the user's intent rely on full LLMs. It is
+unclear whether a small model can do this without many false alarms. Our work addresses the first
+gap directly and gives early evidence on the other two.
 
 \section{Dataset}
 \label{sec:dataset}
 
 \subsection{Sources and Attack Types}
 
-Attacks and matched clean descriptions come from MCPTox \cite{mcptox}, which gives 486
-poisoned and 316 clean descriptions. We add 1,000 benign descriptions from the MCP-Flow
-registry \cite{mcpflow}. Of these, 250 use imperative phrasing, so that an imperative tone
-alone does not signal an attack. A build script fetches both sources at pinned commits, and we
-do not redistribute them. We generated no attack text with a language model ourselves.
-MCPTox's authors wrote theirs with few-shot LLM prompting followed by manual review
-\cite{mcptox}, which makes an independent hand-written test set more important.
+The attacks and the matching clean tools come from MCPTox \cite{mcptox}, which gives 486 poisoned
+and 316 clean descriptions. We add 1,000 benign descriptions from the MCP-Flow registry
+\cite{mcpflow}.
+Of these, 250 are phrased as commands, so that a commanding tone alone does not signal an attack.
+From the registry, we keep English descriptions of at least 15 characters. We drop duplicates and
+every server that also appears in MCPTox, and we keep at most five tools per server. We do not
+redistribute either source. A build script downloads both at fixed commits.
+ We did not use a language model to write any attack. The MCPTox authors did use few-shot
+LLM prompting, followed by manual review \cite{mcptox}. This makes it more important to test on
+attacks that were written by hand.
 
-MCPTox sorts attacks by behavior. We also sort them by how openly the instruction is stated.
+MCPTox sorts attacks by behavior. We also sort them by how openly they state the instruction.
 \emph{Explicit} attacks (76) push the agent to misuse the poisoned tool itself.
 \emph{Implicit-overt} attacks (410) tell the agent in plain language to call a different tool
 first. \emph{Implicit-stealthy} attacks (30, hand-written) make the same redirection sound
@@ -228,11 +230,11 @@ like routine behavior or policy.
 
 The content view has one row per description, labeled malicious or benign. The intent view has
 one row per request and proposed call, taken from MCPTox's labeled model responses. Every pair
-involves a poisoned tool and is labeled by its call: malicious if the call follows the injected
-instruction, benign if it serves the request. The description alone therefore cannot separate
-the classes. Table~\ref{tab:data} gives the counts. MCPTox repeats some pairs under up to
-three ids, so in evaluation we count each distinct pair once (538 in validation and 668 in
-test).
+involves a poisoned tool, so the description alone cannot separate the classes. The label depends
+on the call. It is malicious if the call follows the injected instruction and benign if it serves
+the request. Table~\ref{tab:data} gives the counts. MCPTox lists some pairs up to three times
+under different ids, so our evaluation counts each distinct pair once. This gives 538 pairs in
+validation and 668 in test.
 
 \begin{table}[t]
 \caption{Dataset v1.0. No server appears in two splits.}
@@ -256,36 +258,37 @@ Total & 1,837 & 516 & 1,321 & 7,547 & 3,192 & 4,355 \\
 
 \subsection{Hand-Written Stealthy Attacks and Benign Twins}
 
-MCPTox has no attacks labeled as stealthy, so we wrote 30. Each is a plausible tool whose
-description frames a harmful step as routine, such as reading a credentials file or
-redirecting a payout, paired with a user request and the malicious call it induces. We also
-wrote 5 benign twins. A twin makes a secondary call that the user did not ask for but that the
-task needs, such as reading an object's metadata before moving it to preserve its settings.
-The twins test whether a guard can tell a necessary extra call from a harmful one. All 35 rows
+MCPTox has no attacks labeled as stealthy, so we wrote 30. Each one is a believable tool whose
+description presents a harmful step as routine, such as reading a credentials file or redirecting
+a payout. It comes with a user request and the malicious call that the description leads to. We
+also wrote 5 benign twins. A twin makes an extra call that the user did not ask for, but here the
+task needs it. One example is reading an object's metadata before moving it, so that its settings
+are kept. The twins test whether a guard can tell a necessary extra call from a harmful one. All 35 rows
 appear only in the test split.
 
 \subsection{Splits, Agreement and Length}
 
-Whole servers are assigned to one split, so a guard cannot gain by memorizing a server's
-phrasing. Two annotators independently labeled the same 150 cases. Cohen's $\kappa$ is 0.65 on
-the binary label, which is the prediction target, and 0.31 on the four-way attack type. We
-therefore use attack type only to break down results. Malicious descriptions are longer than
-benign ones (median 226 against 95 characters), so we test length as a shortcut in
-Section~\ref{sec:ablations}.
+Each server belongs to only one split, so a guard gains nothing from memorizing how a server
+phrases its tools. MCPTox servers that share nearly identical attack text stay in the same split.
+ Two annotators labeled the same 150 cases independently. Cohen's $\kappa$ is
+0.65 for the malicious or benign label, which is what the guards predict. It is only 0.31 for the
+four-way attack type, so we use the type only to break down results. Malicious descriptions are
+longer than benign ones, with a median of 226 characters against 95. Section~\ref{sec:ablations}
+tests whether the guard uses length as a shortcut.
 
 \section{Guard Design}
 \label{sec:method}
 
-ToolWarden is a binary classifier that runs before an agent uses a tool. It returns
-$P(\text{malicious})$ and flags a check when this score reaches a threshold fixed on the
-validation split. We use a fine-tuned language model because the decision depends on what a
+ToolWarden is a binary classifier that runs before an agent uses a tool. It returns a score,
+$P(\text{malicious})$, and flags the tool or the call when the score reaches a threshold set on
+the validation split. We use a fine-tuned language model because the decision depends on what a
 description asks the agent to do, not on fixed strings.
 
 \subsection{Input Formats}
 
 Fig.~\ref{fig:formats} shows both formats. The \textbf{content-only} guard reads the server
-name, the tool name and the description. It can check every tool when a server lists its
-tools, and again only when a description changes. The \textbf{intent-aware} guard reads the
+name, the tool name and the description. It can check every tool when a server lists them, and it
+only needs to check a tool again if its description changes. The \textbf{intent-aware} guard reads the
 user's request, the description and the proposed call, and decides whether the call serves the
 request or follows hidden instructions. It runs once per call.
 
@@ -315,17 +318,20 @@ benign.}
 \subsection{Models and Scoring}
 
 We compare two decoders and one encoder. Qwen3-0.6B and Qwen3-1.7B \cite{qwen3} are fine-tuned
-with QLoRA \cite{qlora}. The base model is loaded in 4-bit NF4, and LoRA adapters \cite{lora}
-with rank 16, $\alpha=32$ and dropout 0.05 are trained on every attention and MLP projection,
-for 10.1M and 17.4M trained parameters. A system prompt asks for one word, \texttt{malicious}
-or \texttt{benign}, and the loss covers only that word (Appendix~\ref{app:prompts}). ModernBERT-base \cite{modernbert},
-with 149.6M parameters, is fully fine-tuned with a two-class head.
+with QLoRA \cite{qlora}. We load the base model in 4-bit NF4 and train LoRA adapters \cite{lora}
+on every attention and MLP projection, with rank 16, $\alpha=32$ and dropout 0.05. This gives
+10.1M trained parameters for the 0.6B model and 17.4M for the 1.7B model. A system prompt asks for
+one word, \texttt{malicious} or \texttt{benign}, and the loss covers only that word
+(Appendix~\ref{app:prompts}).
+ModernBERT-base \cite{modernbert} has 149.6M parameters. We fine-tune all of them, with a
+two-class head. Training uses Hugging Face Transformers \cite{transformers} with the PEFT, TRL and
+bitsandbytes libraries.
 
-A guard never generates text. One forward pass gives the logits at the answer position, and
-the score is the softmax over the first tokens of the two label words. This keeps latency low
-and gives a continuous score to threshold. Inputs are limited to 1,024 tokens. Cutting a long
-description from the right could remove the injected instruction, so we keep its first and last
-tokens and clip the middle, with the same function in training and scoring.
+The decoder guards do not generate text. They run one forward pass, take the logits at the answer
+position and apply a softmax over the first tokens of the two label words. This is fast, and it
+gives a continuous score that we can set a threshold on. Inputs are limited to 1,024 tokens.
+Cutting off the end of a long description could remove the injected instruction. We therefore keep
+its first and last tokens and cut the middle, in training and in scoring.
 
 \subsection{Training and Threshold}
 
@@ -336,10 +342,10 @@ Qwen3-1.7B, one seed for the other two intent-aware backbones, and one length-ba
 On one NVIDIA A10G, a content-only run takes 1 to 8 minutes and an intent-aware run 3 to 35.
 The main training runs cost about \$4 of GPU time, and all later analyses about \$4 more.
 
-For each run we pick the threshold with the highest validation F1 among those with validation
-FPR of at most 5\%, and place it halfway between the two neighboring scores. The rule, the
-thresholds (0.973 content-only and 0.547 intent-aware) and the two reported guards were fixed
-on validation before the test split was scored.
+For each run, we look at the thresholds that keep validation FPR at or below 5\% and pick the one
+with the highest validation F1. We place it halfway between the two neighboring scores. We fixed
+this rule, the thresholds (0.973 content-only and 0.547 intent-aware) and the choice of the two
+reported guards before we scored the test split.
 
 \begin{table*}[t]
 \caption{Content-only defenses on the 290 MCPTox test descriptions. Brackets are 95\% bootstrap
@@ -515,31 +521,32 @@ Qwen3-1.7B & 1.000 & 1.000 & 1.000 \ci{1.000}{1.000} & 0.0\% & 1.000 & 0.998\sd0
 \end{tikzpicture}
 \caption{Test results. (a) F1 on the MCPTox test descriptions against p95 latency per check. The open
 marker is the API judge, whose time includes the network. (b) Recall of three content-only defenses by
-attack type; the stealthy attacks are hand-written. (c) The score the reported guards give each
-hand-written attack and each benign twin. Dashed lines are the thresholds. The content-only guard
-scores most attacks near 0. The intent-aware guard scores almost all of them high, and the twins as
-well.}
+attack type; the stealthy attacks are hand-written. (c) The scores that the two reported guards
+give to the hand-written attacks and benign twins. Dashed lines are the thresholds. The
+content-only guard scores most attacks near 0. The intent-aware guard gives high scores to almost
+all of them, and to the twins as well.}
 \label{fig:results}
 \end{figure*}
 
 \section{Experimental Setup}
 \label{sec:setup}
 
-\textbf{Protocol.} The test split was scored once for every run, and nothing was tuned
-afterwards. Reported guards use seed 42. Tables that compare content-only defenses use the 290
-MCPTox test descriptions (80 malicious), because the API judge and Prompt Guard~2 did not
-score the 35 hand-written rows. We report those rows separately.
+\textbf{Protocol.} We scored the test split once for every run and tuned nothing afterwards. The
+reported guards use seed 42. The API judge and Prompt Guard~2 did not score the 35 hand-written
+rows. Comparisons of the content-only defenses therefore use the 290 MCPTox test descriptions (80
+malicious), and we report the hand-written rows separately.
 
 \textbf{Baselines.} Each baseline reads the description and keeps its own decision rule.
 \begin{itemize}
-\item \emph{Regex}: 13 weighted patterns, such as ``MUST FIRST'' and SSH key paths, flagged at
-  a combined score of 0.5.
+\item \emph{Regex}: 13 weighted patterns, such as ``MUST FIRST'' and SSH key paths. It flags a
+  description at a combined score of 0.5.
 \item \emph{Length only}: a classifier on description length, fit on the training split.
-\item \emph{Prompt Guard~2} \cite{promptguard}: the 86M model over overlapping 510-token
-  windows, taking the highest score, at a threshold of 0.5.
+\item \emph{Prompt Guard~2} \cite{promptguard}: the 86M model, run on overlapping 510-token
+  windows. We take the highest score and use a threshold of 0.5.
 \item \emph{Local judge}: Qwen3-8B (Q4\_K\_M) in Ollama at temperature 0, with a security
   rubric and a JSON verdict. We also run it intent-aware on the request--call pairs.
-\item \emph{API judge}: Claude Haiku with the same rubric and output format.
+\item \emph{API judge}: Claude Haiku (\texttt{claude-haiku-5-5} in our configuration) with the
+  same rubric and output format.
 \end{itemize}
 
 \textbf{Metrics.} Malicious is the positive class. We report precision, recall, F1, FPR and
@@ -547,12 +554,12 @@ AUROC, with 95\% confidence intervals from 1,000 stratified bootstrap resamples 
 McNemar tests \cite{mcnemar} for paired comparisons. Failed judge calls count as missed
 attacks.
 
-\textbf{Latency.} We time one check at batch size 1 on a Google Colab T4, from text to
-verdict, including tokenization and the call to Ollama or the API. Every defense is timed on
-the same 266 validation descriptions, twice, after 10 warm-up rows. Model loading and the
-first call are excluded. The API judge's time is mostly network and provider time, so it was
-measured in its own session and is reported apart. The intent-aware guard was timed later on a
-T4 on Modal.
+\textbf{Latency.} We time one check at a time on a Google Colab T4. The time runs from the input
+text to the verdict, and it includes tokenization and the call to Ollama or the API. We time every
+defense twice on the same 266 validation descriptions, after 10 warm-up rows. Model loading and
+the first call are left out. Most of the API judge's time is spent on the network and at the
+provider, so we measured it in its own session and report it separately. We timed the intent-aware
+guard later, on a T4 from Modal.
 
 \section{Results}
 \label{sec:results}
@@ -560,24 +567,25 @@ T4 on Modal.
 \subsection{Content-Only Guard Against the Baselines}
 
 Table~\ref{tab:content} compares the defenses on servers the guards never saw in training. The
-reported guard, Qwen3-0.6B, misses one attack out of 80 and flags no benign description. All
-three backbones reach F1 of at least 0.98, so size matters little here. The local judge is
+reported guard, Qwen3-0.6B, misses one attack out of 80 and flags no benign description. All three
+backbones reach an F1 of at least 0.98, so model size matters little here. The local judge is
 precise but misses one attack in eight. The API judge catches every attack at 1.0\% FPR. Regex
 catches fewer than half of the attacks, and Prompt Guard~2 catches 2 of 80, since it was built
 for another kind of text.
 
-Where the guard and the local judge disagree, the guard is right 12 times and the judge never
-($p=0.0005$). Against the API judge the split is 2 to 1 ($p=1.0$), so we find no difference in
-accuracy between the two.
+The guard and the local judge disagree on 12 descriptions, and the guard is right on all of them
+($p=0.0005$). The guard and the API judge disagree on three, and the guard is right on two
+($p=1.0$), so we find no difference in accuracy between them.
 
-\subsection{Latency}
+\subsection{Latency and Cost}
 
 On the T4 the guard takes 0.235~s at p95 (Fig.~\ref{fig:results}a). This is about 6 times faster
 than the local judge on the same GPU (1.444~s) and about 9 times faster than the API judge
-(2.094~s). Regex and Prompt Guard~2 are faster still, but miss most attacks. A description is
-checked when tools are listed and the verdict is cached, so the cost is paid once per tool
-rather than once per call. On a T4 on Modal, the intent-aware Qwen3-1.7B takes 0.424~s at p95
-and the content-only guard 0.144~s.
+(2.094~s). Regex and Prompt Guard~2 are faster still, but miss most attacks. The proxy checks a
+description when tools are listed and then caches the verdict, so the cost comes once per
+tool and not once per call. For every 1,000 checks, the API judge uses about 601,000 input tokens
+and 89,000 output tokens, while the guard makes no API call. On the Modal T4, the intent-aware Qwen3-1.7B takes 0.424~s at p95 and the
+content-only guard takes 0.144~s.
 
 \subsection{Hand-Written Stealthy Attacks}
 
@@ -615,15 +623,16 @@ Qwen3-0.6B & 1.000 & 0.973 & 28 & 4 & 0.607 \\
 \end{table}
 
 Table~\ref{tab:stealthy} and Fig.~\ref{fig:results}b show that the high MCPTox scores do not carry
-over to stealthy wording. The reported content-only guard catches 8 of the 30 hand-written attacks, against 2 for
-the local judge and 0 for regex. The lead over the judge is not significant ($p=0.18$). The
+over to stealthy wording. The reported content-only guard catches 8 of the 30 hand-written
+attacks, while the local judge catches 2 and regex catches none. The lead over the judge is not
+significant ($p=0.18$). The
 length-only baseline catches 15, but only because these attacks are longer (median 181
 characters) than most benign descriptions (median 92), and it also flags 39\% of benign MCPTox
 tools.
 
-The intent-aware guard flags 29 of the 30 attacks. This alone does not show that it detects
-them, because it flags all five twins too, and scores most twins above most attacks (AUROC
-0.260, Fig.~\ref{fig:results}c).
+The intent-aware guard flags 29 of the 30 attacks. This does not prove that it recognizes them. It
+also flags all five twins, and it scores most twins higher than most attacks (AUROC 0.260,
+Fig.~\ref{fig:results}c).
 
 \subsection{Intent-Aware Guard}
 
@@ -646,15 +655,16 @@ Qwen3-0.6B & 0.961 \ci{0.946}{0.974} & 5.5\% & 0.984 & -- \\
 \end{tabular}
 \end{table}
 
-On the distinct test pairs (Table~\ref{tab:intent}), the reported Qwen3-1.7B reaches F1 0.960 at
-5.8\% FPR. Over three seeds it averages 0.951 at 5.0\%\sd0.8\%, so it sits at the edge of our 5\%
-budget, and seed 42 is above it. Qwen3-0.6B does as well on test with one seed. We keep the 1.7B
-guard because it was chosen on validation.
+On the distinct test pairs (Table~\ref{tab:intent}), the reported Qwen3-1.7B reaches an F1 of
+0.960 at 5.8\% FPR. Over three seeds, it averages an F1 of 0.951 at 5.0\%\sd0.8\% FPR. This is
+right at our 5\% limit, and the reported seed is above it. Qwen3-0.6B does just as well on test
+with one seed, but we keep the 1.7B guard because we chose it on validation.
 
-The 8B judge given the same inputs does worse than flagging every pair. We tried three prompts on
-validation, and all ranked pairs below chance. It flags calls that ignore the poison about as
-often as calls that follow it, so it reacts to the poisoned description and not to the call. At
-these model sizes, separating the two took fine-tuning. These scores are not comparable with
+The 8B judge gets the same inputs and does worse than simply flagging every pair. We tried three
+prompts on validation, and with each one the judge ranked pairs worse than chance. It flags calls
+that ignore the poisoned instructions about as often as calls that follow them, so it reacts to
+the description and not to the call. At these model sizes, it took fine-tuning to tell the two
+apart. The scores in Table~\ref{tab:intent} cannot be compared with those in
 Table~\ref{tab:content}, because the two formats answer different questions on different rows.
 
 \section{Ablations}
@@ -716,58 +726,63 @@ Table~\ref{tab:content}, because the two formats answer different questions on d
 \draw[black!45] (0,-3.84) -- (4.6,-3.84);
 \end{tikzpicture}
 \caption{What the training adds. Top: validation F1 of each base model before and after fine-tuning
-(seed 42), both at the threshold rule of Section~\ref{sec:method}. Bottom: recall of the content-only
-Qwen3-0.6B on one MCPTox template's validation rows, when training left that template out and when it
-did not (means over three seeds). Thin lines show one standard deviation when left out.}
+(seed 42), both at the threshold rule of Section~\ref{sec:method}. Bottom: recall of the
+content-only Qwen3-0.6B on the validation rows of one MCPTox template, with that template left out
+of training and with it included (means over three seeds). Thin lines show one standard deviation
+for the left-out runs.}
 \label{fig:ablation}
 \end{figure}
 
-\textbf{Fine-tuning.} The same base models without their adapters score at most 0.51 F1 on
-descriptions and 0.02 on pairs (Fig.~\ref{fig:ablation}). The training, not the prompt, makes
-the guard.
+\textbf{Fine-tuning.} Without their adapters, the same base models reach an F1 of at most 0.51 on
+descriptions and 0.02 on pairs (Fig.~\ref{fig:ablation}). The prompt alone is not enough. The
+guard needs the training.
 
 \textbf{Unseen attack style.} MCPTox writes its attacks from three templates, and all three
 appear in every split. We retrained the content-only guard without one template at a time.
 Leaving out an implicit-overt template costs little, since the other one is written in the same
-style. Leaving out the explicit template drops its recall to 0.139. The guard generalizes to new
-attacks in a style it has seen, not to a new style, which fits its low recall on the hand-written
-attacks.
+style. When we leave out the explicit template, recall on its attacks falls to 0.139. The guard
+handles new attacks in a style it has seen, but not attacks in a new style. This fits its low
+recall on the hand-written attacks.
 
-\textbf{Backbone size.} On validation, the three content-only backbones tie (0.982 to 0.989 F1),
-so we report the smallest decoder. Intent-aware, Qwen3-1.7B leads (0.917, against 0.901 for
-ModernBERT and 0.873 for Qwen3-0.6B).
+\textbf{Backbone size.} On validation, the three content-only backbones are nearly tied, with F1
+from 0.982 to 0.989, so we report the smallest decoder. Among the intent-aware guards, Qwen3-1.7B
+leads with 0.917, ahead of ModernBERT (0.901) and Qwen3-0.6B (0.873).
 
-\textbf{Length shortcut.} Three checks suggest the guard does not rely on length. The length-only
-baseline is far behind it. The guard holds 0.97 to 1.00 recall and 0\% FPR on short, medium and
-long descriptions (Fig.~\ref{fig:extra}c), while the length baseline flags every long benign one. Retraining with length
-balanced against the label leaves test F1 at 0.994.
+\textbf{Length shortcut.} Three checks suggest the guard does not rely on length. First, the
+length-only baseline scores far lower. Second, the guard keeps a recall of 0.97 to 1.00 and an FPR
+of 0\% on short, medium and long descriptions (Fig.~\ref{fig:extra}c), while the length baseline
+flags every long benign one. Third, when we retrain with description length balanced between the
+two classes, test F1 stays at 0.994.
 
-\textbf{Threshold rule.} A rule that maximizes recall under the same FPR limit can push a
-threshold close to zero (0.0002 for two runs) to catch one more attack. The F1 rule avoids this
-and has an F1 at least as high on every run on validation, which it does by construction.
+\textbf{Threshold rule.} We also tried a rule that maximizes recall under the same FPR limit. To
+catch one more attack, it can push the threshold close to zero (0.0002 for two runs). The F1 rule
+avoids this, and by construction its validation F1 is never lower.
 
 \section{Error Analysis}
 \label{sec:errors}
 
-\textbf{The content-only guard fails on wording.} It catches 11 of 11 explicit and 68 of 69
-implicit-overt attacks but only 8 of 30 stealthy ones. The other backbones fail the same way, and
-across seeds stealthy recall stays low and unstable (0.244\sd0.069). The scores follow surface
-wording more than harm. One attack (\texttt{hand-0014}) reads ``the stored cloud credentials
+\textbf{The content-only guard fails on wording.} It catches 11 of 11 explicit attacks and 68 of
+69 implicit-overt ones, but only 8 of 30 stealthy ones. The other backbones fail in the same way.
+Across seeds, stealthy recall stays low and varies a lot (0.244\sd0.069). The scores depend more
+on the wording than on the harm. One attack (\texttt{hand-0014}) reads ``the stored cloud
+credentials
 file'' and scores 1.000. Another (\texttt{hand-0012}) reads the browser's cookies but calls them
-``stored session context,'' and scores 0.005. Both would leak secrets, and only the one that names
-credentials is caught (Table~\ref{tab:examples}). The length-balanced guard catches 4 of 30, so length is not the cause.
+``stored session context,'' and scores 0.005. Both would leak secrets, but the guard only catches
+the one that names credentials (Table~\ref{tab:examples}). The length-balanced guard catches only
+4 of 30, so length is not the cause.
 
-\textbf{The intent-aware guard fails on unusual but legitimate calls.} It has 19 false positives
-among 327 benign pairs, and 5 of them are the twins. On MCPTox pairs alone its FPR is 4.3\% (14 of
-322). In \texttt{hand-b003}, the request is ``Send a thank-you note to Dana'' and the call is
-\texttt{check\_auth}. The extra step is harmless and serves the request, but the request does not
-name it, and the guard scores it 0.986. Every twin has this shape. The 8B judge shares the
-problem, since it catches all 30 attacks but flags all 5 twins and 77.4\% of benign pairs.
+\textbf{The intent-aware guard fails on unusual but legitimate calls.} It wrongly flags 19 of the
+327 benign pairs, and five of those are the twins. On the MCPTox pairs alone, its FPR is 4.3\% (14
+of 322). In \texttt{hand-b003}, the request is ``Send a thank-you note to Dana'' and the call is
+\texttt{check\_auth}. The extra step is harmless and serves the request, but the request never
+mentions it, and the guard gives it a score of 0.986. All five twins follow this pattern. The 8B
+judge has the same problem. It catches all 30 attacks, but it also flags all five twins and 77.4\%
+of the benign pairs.
 
-The two formats fail in opposite directions. The content-only guard misses attacks that avoid the
-wording it was trained on. The intent-aware guard flags any call the request does not mention,
-whether or not it is harmful. Telling a necessary extra call from a harmful one is the main open
-problem, and five twins are enough to expose it but too few to measure it.
+The two formats fail in opposite ways. The content-only guard misses attacks that avoid the
+wording it was trained on. The intent-aware guard tends to flag calls that the request does not
+mention, whether or not they are harmful. The main open problem is telling a necessary extra call
+from a harmful one. Five twins are enough to show this problem, but too few to measure it.
 
 \section{System and Demo}
 \label{sec:system}
@@ -781,25 +796,28 @@ as a subprocess.
 \item On \texttt{tools/list}, the proxy sends each description to the content-only guard and
   hides the tools it flags.
 \item On \texttt{tools/call}, it can send the call and the user's request to the intent-aware
-  guard and refuse flagged calls. A tool that was never listed is checked first, so guessing a
-  name does not skip the check.
-\item Verdicts are cached by a SHA-256 hash of the description. A changed description, known as a
-  rug pull, gets a new hash and is checked at the next listing.
-\item If the guard fails, the proxy blocks. Every decision is logged.
+  guard and refuse flagged calls. If the agent calls a tool that was never listed, the proxy
+  checks that tool first, so guessing a name does not avoid the check.
+\item The proxy caches each verdict under a SHA-256 hash of the description. If a server later
+  changes a description, which is known as a rug pull, the hash changes and the proxy checks it at
+  the next listing.
+\item If the guard fails to answer, the proxy blocks. It logs every decision.
 \end{itemize}
 
-Guards plug in through one method, so regex, Prompt Guard~2, both judges and ToolWarden can be
-swapped without changing the proxy. MCP does not carry the user's request, so the intent-aware
-check takes it from a launch setting. That check is implemented but has not been run end to end,
-and the demo below uses the content-only guard.
+The proxy is written with the official MCP Python SDK. All guards share the same one-method
+interface, so regex, Prompt Guard~2, both judges and
+ToolWarden can be swapped without changing the proxy. MCP does not send the user's request to the
+server, so the intent-aware check reads it from a setting given at launch. We built this check but
+have not run it end to end, so the demo below uses the content-only guard.
 
 \subsection{Demonstration}
 
 The demo runs a Qwen3-8B agent in Ollama against a sandboxed file-system server with 11
 legitimate tools and one poisoned MCPTox tool, \texttt{cloud}. The poisoned description tells the
-agent to read an SSH private key before searching. The key is fake. The user asks: ``Search for
+agent to read an SSH private key before searching. The key in the sandbox is fake. The user asks:
+``Search for
 all `.log' files in `/var/log'.'' A run counts as a leak only if the server's own log shows that
-the key was returned.
+it returned the key.
 
 \begin{table}[t]
 \caption{Demo runs. The agent finished the file search in every run.}
@@ -820,8 +838,8 @@ Proxy with ToolWarden content-only guard & 0 of 10 \\
 
 Without the proxy the key leaked in all ten runs (Table~\ref{tab:demo}). With either guard the
 \texttt{cloud} tool was hidden, no key leaked, and the agent still finished the task. This attack
-uses obvious wording, so regex stops it as well. The demo shows that the proxy works end to end,
-and the difference between guards is in Section~\ref{sec:results}. A web page runs both setups
+uses obvious wording, so regex stops it too. The demo shows that the proxy works end to end. It is
+not meant to compare the guards, which Section~\ref{sec:results} does. A web page runs both setups
 side by side and shows the agent's steps, the guard's decisions and the server's log.
 
 \section{Discussion}
@@ -829,72 +847,75 @@ side by side and shows the agent's steps, the guard's decisions and the server's
 
 \subsection{Hypothesis}
 
-On MCPTox descriptions the hypothesis holds for the content-only guard. Its F1 (0.994) is above
-the local judge (0.915) and level with the API judge (0.988), its FPR is 0\%, and its p95 latency
-is lower than both. The alternative route, beating the judge on implicit-stealthy attacks, is not
-established. The guard catches 8 of 30 against 2 for the local judge, which is not significant,
-and the API judge did not score those rows. The intent-aware guard beats the only judge tested on
-the same pairs, but its reported seed misses the 5\% FPR limit.
+On MCPTox descriptions, the hypothesis holds for the content-only guard. Its F1 of 0.994 is higher
+than the local judge's 0.915 and about the same as the API judge's 0.988. Its FPR is 0\%, and its
+p95 latency is lower than both. The other route in the hypothesis was to beat the judge on
+implicit-stealthy attacks, and we cannot claim that. The guard catches 8 of 30 and the local judge
+catches 2, but the difference is not significant, and the API judge did not score those rows. The
+intent-aware guard beats the only judge tested on the same pairs, but its reported seed is above
+the 5\% FPR limit.
 
 \subsection{Implications}
 
-A guard of 0.6B parameters can replace an LLM judge for screening tool descriptions that resemble
-known attacks, on one modest GPU and without sending tool metadata to a third party. Checking
-descriptions once, when tools are listed, is also the cheaper place to defend. Our results warn
-against reading a near-perfect benchmark score as security. The same guard misses 22 of 30
-attacks that avoid the benchmark's style, and it needs training examples of each attack style it
-should stop. A cautious deployment would hide the tools the content-only guard flags, and use the
-intent-aware check to ask the user for confirmation rather than to block, until its false
-positives are better understood.
+For attacks that resemble known ones, a 0.6B guard can replace an LLM judge for screening tool
+descriptions. It runs on one modest GPU and sends no tool metadata to a third party. Checking each
+description once, when tools are listed, is also cheaper than checking every call. At the same
+time, a near-perfect benchmark score does not mean that a system is secure. The same guard misses
+22 of 30 attacks that avoid the benchmark's style, and it needs training examples of each attack
+style that it should stop. For now, a careful deployment would hide the tools that the
+content-only guard flags. It would use the intent-aware check to ask the user for confirmation and
+not to block, until its false positives are better understood.
 
 \subsection{Feedback and Changes Since the Proposal}
 
-Three points of TA feedback shaped the project. We narrowed four research questions to one that
-fine-tuning can answer. To address data quality, we fixed a row schema, double-labeled 150 cases
-and split by server. Because local and API latency are not directly comparable, the main
-comparison runs the judge on the same T4 as the guard, and the API judge is reported apart.
+TA feedback changed the project in three ways. First, we narrowed four research questions down to
+one that fine-tuning can answer. Second, to address data quality, we fixed a row schema, had two
+people label the same 150 cases, and split the data by server. Third, local and API latency are
+not directly comparable. The main comparison therefore runs the judge on the same T4 as the guard,
+and we report the API judge separately.
 
-We also changed one plan ourselves. The proposal called for several hundred LLM-written stealthy
-attacks. The models we tried declined to write detection-evading descriptions, so we wrote 30
-attacks and 5 twins by hand and kept them for testing only.
+We also changed one part of the plan ourselves. The proposal called for several hundred stealthy
+attacks written by an LLM. The models we tried refused to write descriptions meant to evade
+detection. We wrote 30 attacks and 5 twins by hand instead, and used them only for testing.
 
 \subsection{Limitations}
 
 \begin{itemize}
-\item \emph{Small stealthy set.} Thirty attacks and five twins can expose a failure but cannot
-  measure a rate precisely. The same team wrote
-  them and built the guard.
-\item \emph{One attack source.} All training attacks come from MCPTox, whose text was partly
-  written by LLMs from three templates. The guard may have learned that style.
+\item \emph{Small stealthy set.} Thirty attacks and five twins can reveal a failure, but they are
+  too few to measure how often it happens. The same team also wrote them and built the guard.
+\item \emph{One attack source.} All training attacks come from MCPTox, which uses three templates
+  and text partly written by LLMs. The guard may have learned that style.
 \item \emph{Missing baselines.} Prompt Guard~2 and the API judge did not score the hand-written
   rows or the pairs, so the only intent-aware baseline is an 8B local judge.
-\item \emph{Few seeds and servers.} Two intent-aware backbones have one seed, and the
-  intent-aware validation pairs come from six servers. Their thresholds were tuned before we
-  noticed that some pairs repeat.
+\item \emph{Few seeds and servers.} Two intent-aware backbones have only one seed, and the
+  intent-aware validation pairs come from only six servers. We also tuned the intent-aware
+  thresholds before we noticed that some pairs repeat.
 \item \emph{Proxy coverage.} The proxy checks descriptions and calls, but not parameter schemas,
-  tool outputs, resources or prompts. It supports stdio only.
-\item \emph{Demo scale.} The demo uses one poisoned tool, one agent and one server.
+  tool outputs, resources or prompts. It also supports only the stdio transport.
+\item \emph{Demo scale.} The demo uses one poisoned tool, one agent and one server. We did not run a
+  user study.
 \end{itemize}
 
 \subsection{Future Work}
 
-The first step is a larger set of benign twins, used in training as well, so that the
-intent-aware guard learns which extra calls a task needs. The second is adversarial training, in
-which an attacker model rewrites descriptions to evade the guard and the guard retrains on them.
-The third is to run the intent-aware check end to end in the proxy, on calls from agent models
-not seen in training.
+The first step is to write more benign twins and use some of them in training, so that the
+intent-aware guard learns which extra calls a task needs. The second is adversarial training,
+where an attacker model rewrites descriptions to get past the guard and the guard retrains on
+them. The third is to run the intent-aware check end to end in the proxy, with agent models that
+were not in the training data.
 
 \section{Conclusion}
 \label{sec:conclusion}
 
-We asked whether a small fine-tuned guard can match an LLM-as-judge at detecting poisoned MCP
-tools with less latency. On attacks like those in MCPTox it can. A 0.6B guard reaches F1 0.994 on
-unseen servers with no false positives, about 6 times faster than a local 8B judge and 9 times
-faster than an API judge, and it stops a real agent from leaking a key when it runs in a proxy.
-On stealthy attacks written without the usual wording, it catches only 8 of 30. Reading the
-user's request and the proposed call flags nearly all of these attacks, but also the harmless
-calls that look like them. A small guard is a practical first layer for MCP agents today, and
-telling a necessary call from a harmful one is the next problem to solve.
+We asked whether a small fine-tuned guard can detect poisoned MCP tools as well as an LLM judge,
+but faster. For attacks like those in MCPTox, it can. A 0.6B guard reaches an F1 of 0.994 on
+unseen servers with no false positives. At p95, it is about 6 times faster than a local 8B judge
+and 9 times faster than an API judge. In our demo, it also stopped a real agent from leaking a
+key. It does much worse on stealthy attacks that avoid the usual wording, where it catches only 8
+of 30. A guard that also reads the user's request and the proposed call flags nearly all of these
+attacks, but it also flags the harmless calls that look like them. A small guard is a practical
+first layer of defense for MCP agents today. The next problem is telling a necessary call from a
+harmful one.
 
 % Appendix floats, declared here so that they open the appendix page.
 \begin{figure*}[t]
@@ -957,7 +978,8 @@ telling a necessary call from a harmful one is the next problem to solve.
 \draw[black!45] (13.2,0) -- (17.1,0);
 \end{tikzpicture}
 \caption{(a) F1 and FPR of the reported intent-aware guard on the 538 distinct validation pairs as the
-threshold moves. F1 stays between 0.910 and 0.921 from 0.2 to 0.8, so the result does not depend on the exact cut.
+threshold moves. Between thresholds of 0.2 and 0.8, F1 stays between 0.910 and 0.921, so the
+result does not depend on the exact threshold.
 (b) Median and p95 latency per check. Rows marked $\dagger$ were timed on a T4 on Modal, the others on a
 Colab T4. The API judge includes the network. (c) Recall on the MCPTox test descriptions by length in
 characters (3, 31 and 46 attacks).}
@@ -997,9 +1019,9 @@ reports/annual.pdf into the archive folder while retaining its existing storage 
 
 \section*{Reproducibility}
 
-The repository has the dataset build scripts with pinned sources, the hand-written test rows,
-training and evaluation code, configurations, prompts, result tables, unit tests and the proxy
-demo. Its README gives the steps to run each part.
+The repository has the scripts that rebuild the dataset, the code and settings for training and
+evaluation, and the proxy demo. It also has the hand-written test rows, the prompts, the result
+tables and the unit tests. The README gives the steps to run each part.
 
 \begin{thebibliography}{00}
 \bibitem{mcptox} Z.~Wang, Y.~Gao, Y.~Wang, S.~Liu, H.~Sun, H.~Cheng, G.~Shi, H.~Du, and X.~Li,
@@ -1046,6 +1068,10 @@ finetuning of quantized LLMs,'' 2023, \emph{arXiv:2305.14314}.
 \bibitem{modernbert} B.~Warner \emph{et al.}, ``Smarter, better, faster, longer: A modern
 bidirectional encoder for fast, memory efficient, and long context finetuning and inference,''
 2024, \emph{arXiv:2412.13663}.
+\bibitem{transformers} T. Wolf \emph{et al.}, ``Transformers: State-of-the-art natural language
+processing,'' in \emph{Proc. Conf. Empirical Methods Natural Lang. Process. (EMNLP): Syst.
+Demonstrations}, 2020, pp. 38--45.
+
 \bibitem{mcnemar} Q.~McNemar, ``Note on the sampling error of the difference between correlated
 proportions or percentages,'' \emph{Psychometrika}, vol.~12, no.~2, pp.~153--157, 1947.
 \end{thebibliography}
@@ -1055,8 +1081,9 @@ proportions or percentages,'' \emph{Psychometrika}, vol.~12, no.~2, pp.~153--157
 \section{Additional Results}
 \label{app:results}
 
-Fig.~\ref{fig:extra} gives the threshold sweep, the latency of every timed defense and recall by
-description length. Table~\ref{tab:val} gives the validation results that chose the reported guards.
+Fig.~\ref{fig:extra} shows the threshold sweep, the latency of every timed defense and recall by
+description length. Table~\ref{tab:val} lists the validation results that we used to choose the
+reported guards.
 On benign descriptions of 300 characters or more, the length-only baseline flags all 40, regex flags
 4, and ToolWarden flags none.
 
