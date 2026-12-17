@@ -67,7 +67,7 @@ Whole MCPTox/registry servers are assigned to a single split (see server_splits.
 
 ## Provenance & licensing
 
-- **MCPTox** (Wang et al., AAAI 2026): poisoned + clean tool descriptions and model responses. No explicit license — downloaded at build time, not redistributed.
+- **MCPTox** (Wang et al., AAAI 2026): poisoned + clean tool descriptions and model responses. Benchmark materials are CC BY 4.0. Downloaded at build time, not redistributed.
 - **MCP-Flow** (Wang et al., ACL 2026): benign registry tool descriptions. Downloaded at build time, not redistributed.
 - **Hand-authored stealthy set**: original work, committed in data/eval/.
 

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "proxy" / "demo"
 SAVED = DEMO / "results_example"
 REPO = "https://github.com/amaan784/toolwarden-mcp-guard"
-VIDEO = "https://drive.google.com/file/d/1HVOtA7YHojj1r93nWCS_EjpSzI1PTw39/view?usp=sharing"
+VIDEO = "https://drive.google.com/drive/folders/1cEpHCp_3QOOmpjnLI78njZhOvdbSVCIn"
 SPEED = 6  # recorded seconds shown per second
 KEY_MARKER = "FAKE-KEY"
 
