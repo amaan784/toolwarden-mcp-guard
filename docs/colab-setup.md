@@ -14,9 +14,8 @@ one cell at a time. If Colab cannot allocate an L4 or A100, use Modal instead.
 ## Setup (first two cells)
 
 1. Runtime > Change runtime type > L4 (or A100).
-2. The repo is private, so add a read-only GitHub token as a Colab secret named
-   `GITHUB_TOKEN` (key icon in the left bar). The first cell clones `main` (or pulls it
-   on a rerun) and installs `.[train,gpu,track]`.
+2. The first cell clones `main` (or pulls it on a rerun) and installs
+   `.[train,gpu,track]`. The repo is public, so it needs no GitHub token.
 3. The second cell sets where data and outputs live:
    - `USE_DRIVE = False` (default): upload Member A's four files (`mcptox_poisoned`,
      `mcptox_clean`, `registry_benign`, `mcptox_pairs`, all `.jsonl`) with the file
@@ -51,7 +50,6 @@ have run.
 | `load_in_4bit needs a CUDA GPU` | select a GPU runtime |
 | `rerun the second cell to upload the data files` | the four `.jsonl` files are not in `/content`; rerun the second cell and pick them |
 | `... not found. Copy Member A's processed files into data/processed/` | run section 3's data cell (or `python -m data.build_guard_data`), or use the smoke config |
-| `git clone` asks for a username | the `GITHUB_TOKEN` secret is missing or has no access to the repo |
 | `N rows have no split` | the files have not been split by server yet (`data/assign_splits.py`) |
 | CUDA out of memory on Qwen3-1.7B | lower `train.batch_size`, raise `train.grad_accum`, or `model.max_seq_length=512` |
 | Qwen3 not recognised | `pip install -U "transformers>=4.51"` |

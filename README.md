@@ -50,15 +50,11 @@ intent-aware guard's latency, zero-shot vs fine-tuned, a held-out attack templat
 
 ## Dataset (v1.0)
 
-Frozen and ready to train on. Content view: 1,837 tool descriptions (516 malicious /
-1,321 benign); intent view: 7,547 request→call pairs. Attacks come from MCPTox or are
-hand-authored; we generated none with a model. MCPTox's own attacks were written with
-few-shot LLM prompting and manual review. The hard positive class is MCPTox's
-implicit-overt attacks; a 35-row hand-authored stealthy set (30 attacks + 5 benign
-twins) is held out in the test split as a generalization check. Full counts, length
-spread, labeling agreement (Cohen's κ 0.65 binary), and provenance are in
-[`data/final/data_card.md`](data/final/data_card.md); build instructions in
-[`data/README.md`](data/README.md).
+1,837 tool descriptions (516 malicious, 1,321 benign) and 7,547 request–call pairs, split by
+server. Attacks come from MCPTox, whose authors used few-shot LLM prompting and manual review,
+or from 35 rows we wrote by hand (30 stealthy attacks and 5 benign twins, test split only).
+Counts, labeling agreement and provenance are in the [data card](data/final/data_card.md).
+Build steps are in [`data/README.md`](data/README.md).
 
 ## Repository
 
@@ -87,7 +83,11 @@ so they need an NVIDIA GPU.
 
 ## Quick start
 
+You need Python 3.10 or newer.
+
 ```bash
+git clone https://github.com/amaan784/toolwarden-mcp-guard.git
+cd toolwarden-mcp-guard
 pip install -e ".[dev]"          # CPU: schema, formats, config, tests
 pip install -e ".[train,gpu]"    # guard training on a CUDA GPU
 pytest
@@ -121,7 +121,7 @@ and the agent only does the task.
 | Where | Needs | Start it |
 |---|---|---|
 | In the browser | Nothing. It replays two saved runs, with no model running | Open the [recorded demo](https://amaan784.github.io/toolwarden-mcp-guard/) |
-| Colab | A T4 GPU runtime, the guard v1 checkpoint in your Drive, and a `GITHUB_TOKEN` secret if the repo is private | Open [`proxy/colab/demo_guard_v1.ipynb`](proxy/colab/demo_guard_v1.ipynb) and run sections 1 to 4b, 6, 6b and 11 |
+| Colab | A T4 GPU runtime and the guard v1 checkpoint in your Drive | Open [`proxy/colab/demo_guard_v1.ipynb`](proxy/colab/demo_guard_v1.ipynb) and run sections 1 to 4b, 6, 6b and 11 |
 | Your machine | Python 3.10+, [Ollama](https://ollama.com) with `qwen3:8b`, and an NVIDIA GPU only for guard v1 | `cd proxy/demo && pip install -r ../requirements.txt && ./run_demo.sh` |
 
 `run_demo.sh` starts Ollama if needed, downloads the poisoned tool from the MCPTox repo
@@ -154,7 +154,16 @@ Details: [`proxy/demo/README.md`](proxy/demo/README.md).
 | The extra analyses in [`docs/extra-analyses.md`](docs/extra-analyses.md) | Modal L4 and T4 GPUs | About $4 more |
 | The API judge baseline | An Anthropic API key | Billed per token. [`baselines/LATENCY.md`](baselines/LATENCY.md) prices 1,000 checks. |
 
-How we handled the TA's feedback on the proposal: [docs/ta-feedback.md](docs/ta-feedback.md).
+## Known limitations
+
+- The content-only guard catches only 8 of the 30 hand-written stealthy attacks.
+- The intent-aware guard flags all 5 benign twins, and its reported seed is at 5.8% FPR, just over our 5% target.
+- All training attacks come from MCPTox, so the guard may have learned that style. Descriptions are in English.
+- The proxy checks descriptions and calls over stdio. It does not check parameter schemas, tool outputs, resources or prompts.
+- The demo uses one poisoned tool, one agent and one server. The intent-aware check has not been run end to end in the proxy.
+
+More detail: [error analysis](docs/error-analysis.md). What we changed after the TA's feedback:
+[docs/ta-feedback.md](docs/ta-feedback.md).
 
 ## Data policy
 

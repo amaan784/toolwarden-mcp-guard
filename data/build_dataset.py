@@ -166,7 +166,8 @@ def main():
 
     L("## Provenance & licensing\n")
     L("- **MCPTox** (Wang et al., AAAI 2026): poisoned + clean tool descriptions and model "
-      "responses. No explicit license — downloaded at build time, not redistributed.")
+      "responses. Benchmark materials are CC BY 4.0. Downloaded at build time, "
+      "not redistributed.")
     L("- **MCP-Flow** (Wang et al., ACL 2026): benign registry tool descriptions. Downloaded at "
       "build time, not redistributed.")
     L("- **Hand-authored stealthy set**: original work, committed in data/eval/.\n")
