@@ -6,8 +6,8 @@ curves, and, once `guard.predict` has scored a split, that split's metrics in th
 summary (`validation/f1`, `validation/fpr`, ...). Together these runs are the results
 sheet.
 
-Only configs and metrics leave the machine: no data, predictions or model weights
-(MCPTox text must not be redistributed), so keep the W&B project private.
+Only configs and metrics leave the machine: no data, predictions or model weights,
+because we do not redistribute MCPTox text. The team's W&B project is public.
 
 Needs `pip install wandb` (the `track` extra) and a WANDB_API_KEY. WANDB_PROJECT
 overrides the project name; WANDB_MODE=offline logs locally without an account.

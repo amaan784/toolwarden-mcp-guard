@@ -349,8 +349,8 @@ def build(results: Path) -> str:
     sheet = read_csv(results / "sheet" / "results_sheet.csv")
     project = wandb_project(sheet)
     if project:
-        out += [f"Training curves and per-run metrics: **[W&B project]({project})** (private; "
-                "ask Member B for access). Each run's own link is in the last table.", ""]
+        out += [f"Training curves and per-run metrics: **[W&B project]({project})** (public). "
+                "Each run's own link is in the last table.", ""]
     out += test_section(results)
     out += ["## Validation split", ""]
     overall = read_csv(results / "tables_val" / "overall_val.csv")

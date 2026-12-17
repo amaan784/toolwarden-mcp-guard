@@ -74,8 +74,8 @@ Build steps are in [`data/README.md`](data/README.md).
 
 | What | Where | Access |
 |---|---|---|
-| Trained guard checkpoints (`qwen3-0.6b-content-v1`, `qwen3-1.7b-intent-v1`) | [Team Google Drive folder](https://drive.google.com/drive/folders/1c6yJZ9LyPyVfTsDmnEn3x9cVVstx9pZJ) | Shared with the team; ask for access |
-| Training curves and metrics for every run | [W&B project `toolwarden`](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden) | Private; ask for access |
+| Trained guard checkpoints (`qwen3-0.6b-content-v1`, `qwen3-1.7b-intent-v1`) | [Team Google Drive folder](https://drive.google.com/drive/folders/1c6yJZ9LyPyVfTsDmnEn3x9cVVstx9pZJ) | Anyone with a Columbia (LionMail) account |
+| Training curves and metrics for every run | [W&B project `toolwarden`](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden) | Public |
 
 Checkpoints are not committed to the repo (see the data policy below). Each checkpoint
 folder holds the LoRA adapter and its `threshold.json`. The Qwen guards load in 4-bit,
