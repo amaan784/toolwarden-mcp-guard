@@ -30,8 +30,12 @@ descriptions through; both together do each job. The reason in the proxy log say
 ## What the guard receives
 
 For a description: server, tool name, description. For a call: the same plus the user's request and
-`proposed_call = {"name": ..., "arguments": {...}}`. Rows are built as in the example Member B gave
+`proposed_call = {"tool": ..., "arguments": {...}}`, the format of the training pairs. Rows are built as in the example Member B gave
 (`ToolRow(..., label="benign", source="proxy")`; the label is ignored for scoring).
+
+The intent-aware input still differs from training. The training and test pairs hold the poisoned tool's
+description, and the call often goes to another tool. Here the guard gets the called tool's own description.
+Its test scores therefore do not carry over to the proxy.
 
 ## Behaviour worth knowing
 
