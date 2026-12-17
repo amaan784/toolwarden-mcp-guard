@@ -12,7 +12,7 @@ The **test** split (the final evaluation, scored once) comes first, then the **v
 
 Run names: `<model>-<format>-v1` (Member A's frozen v1.0 data), `-lenbal` = trained with length balancing (`data.length_balance=true`), `-s1`/`-s2` = extra seeds (seed 42 has no suffix).
 
-Training curves and per-run metrics: **[W&B project](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden)** (private; ask Member B for access). Each run's own link is in the last table.
+Training curves and per-run metrics: **[W&B project](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden)** (public). Each run's own link is in the last table.
 
 ## Test split (final evaluation)
 

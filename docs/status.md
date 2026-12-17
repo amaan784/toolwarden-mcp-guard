@@ -2,9 +2,9 @@
 
 Updated Dec 6 (extra analyses added; final test evaluation done Dec 5). Runs on Modal (`scripts/modal_app.py`, L4 or
 A10G fallback) because Colab cannot allocate L4/A100 right now; the Colab notebook covers
-the same runs. Every run logs to the private W&B project
+the same runs. Every run logs to the public W&B project
 [`toolwarden`](https://forge.coreweave.com/wandb/amaan784-columbia-university/toolwarden)
-(training curves, config and validation metrics per run; ask Member B for access). The
+(training curves, config and validation metrics per run). The
 test split was scored once, Dec 5, at the thresholds and reported guards fixed on
 validation Dec 4.
 
