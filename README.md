@@ -3,7 +3,7 @@
 Final project for the LLM-based GenAI Systems course.
 Team: Ian-Frederick Quann Abondo (iqa2000), Amaan Sheikh (aas2438), Daniyah Taimur (drt2145).
 
-**Demo video:** [watch the recorded demo](https://drive.google.com/file/d/1HVOtA7YHojj1r93nWCS_EjpSzI1PTw39/view?usp=sharing).
+**Demo video:** [watch the recorded demo](https://drive.google.com/drive/folders/1cEpHCp_3QOOmpjnLI78njZhOvdbSVCIn).
 To run it yourself, see [Run the demo](#run-the-demo).
 
 MCP agents read tool descriptions as instructions, so a poisoned description can steer
