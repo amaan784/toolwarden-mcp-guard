@@ -29,6 +29,8 @@ env/
 data/raw/
 data/processed/
 data/final/*.jsonl
+# Outside test sets (guard/outside.py): check each set's license, commit only ids and metrics
+data/outside/
 outputs/
 modal-outputs/
 checkpoints/

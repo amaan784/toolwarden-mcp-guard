@@ -203,6 +203,12 @@ def main(argv: list[str] | None = None) -> None:
         help="score with the run's base model alone (zero-shot: same prompt and label words, "
         "no LoRA adapter); writes predictions_<split>_zeroshot.jsonl and skips W&B",
     )
+    parser.add_argument(
+        "--no-tracking",
+        action="store_true",
+        help="do not add these metrics to the run's W&B summary (used for outside test sets, "
+        "whose split name would otherwise overwrite the course test metrics)",
+    )
     args = parser.parse_args(argv)
     if args.split == "test" and not args.allow_test:
         parser.error("the test split is used once, on Dec 3; pass --allow-test only then")
@@ -230,7 +236,7 @@ def main(argv: list[str] | None = None) -> None:
     summary = sanity_summary(records)
     print(f"quick check at threshold {args.threshold} (full table: baselines/metrics.py):")
     print(json.dumps(summary, indent=2))
-    if args.no_adapter:  # the run's W&B summary describes the trained guard
+    if args.no_adapter or args.no_tracking:  # the run's W&B summary describes the trained guard
         return
     tracking.log_split_metrics(
         scorer.cfg, Path(args.run_dir), args.split, {**summary, "threshold": args.threshold}
